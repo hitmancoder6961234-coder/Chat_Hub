@@ -111,7 +111,7 @@ function mountChat(host, chatId, { onBack, onActivity } = {}) {
 
   // Highlight after jumping to a message. Kept in state so a re-render (new messages arriving) doesn't cut it short:
   // the animation continues where it was (negative delay).
-  const FLASH_MS = 2600;
+  const FLASH_MS = 3500;
   const flashAttr = (id) => {
     if (st.flash?.id !== id) return '';
     const elapsed = Date.now() - st.flash.at;
@@ -170,9 +170,10 @@ function mountChat(host, chatId, { onBack, onActivity } = {}) {
     st.order.forEach((id, i) => {
       const m = st.msgs.get(id);
       const d = new Date(m.createdAt).toDateString();
-      if (d !== lastDay) { out += `<div class="day-sep"><span>${dayLabel(m.createdAt)}</span></div>`; lastDay = d; }
+      if (d !== lastDay) { out += `${lastDay ? '</section>' : ''}<section class="day-group"><div class="day-sep"><span>${dayLabel(m.createdAt)}</span></div>`; lastDay = d; }
       out += msgHTML(m, st.msgs.get(st.order[i - 1]), st.msgs.get(st.order[i + 1]));
     });
+    if (lastDay) out += '</section>';
     const oldH = scroller.scrollHeight;
     const oldTop = scroller.scrollTop;
     list.innerHTML = out;

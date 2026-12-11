@@ -1,7 +1,7 @@
 // Google Drive connection, subjects, sharing and authorities (client side). All rules are enforced by the server.
 import { api } from './api.js';
 import { state } from './store.js';
-import { $, $$, esc, avatar, toast, errToast, openModal, confirmBox, fmtSize, timeAgo, icon } from './ui.js';
+import { $, $$, esc, avatar, toast, errToast, openModal, confirmBox, ask, fmtSize, timeAgo, icon } from './ui.js';
 
 export const ACAT_LABEL = { notes: 'Notes', practical: 'Practical', assignment: 'Assignment' };
 export const SECTION_LABEL = { general: 'General Notes', academic: 'Academic Materials', personal: 'My Notes' };
@@ -95,7 +95,7 @@ export async function bindDriveSettings(root) {
     if (a === 'connect') { if (await connectDrive()) draw(); }
     if (a === 'unattached') recoverUploads(draw);
     if (a === 'disconnect') {
-      if (!(await confirmBox('Disconnect Google Drive? Your files stay in your Google Drive, but Chat-Dock (and the members you shared them with) can no longer open them until you connect the same Google account again.', { okText: 'Disconnect', danger: true }))) return;
+      if (!(await ask('Disconnect Google Drive?', { note: 'Your files stay in your Drive.' }))) return;
       try { await api('/api/drive/disconnect', { method: 'POST' }); toast('Google Drive disconnected'); draw(); } catch (err) { errToast(err); }
     }
     if (a === 'migrate') {
@@ -284,7 +284,7 @@ export async function recoverUploads(onDone) {
     const b = e.target.closest('[data-forget]');
     if (!b) return;
     e.preventDefault();
-    if (!(await confirmBox('Forget this upload in Chat-Dock? The file stays in your Google Drive.', { okText: 'Forget' }))) return;
+    if (!(await ask('Forget this upload?', { note: 'It stays in your Google Drive.' }))) return;
     try { await api(`/api/drive/unattached/${b.dataset.forget}`, { method: 'DELETE' }); draw(); } catch (err) { errToast(err); }
   });
   draw();

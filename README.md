@@ -31,6 +31,16 @@ Google Drive storage is ready for production testing. It is still off until the 
 - **Private notes are never cached**, so revoking access blocks every later download.
 - **Troubleshooting:** error messages show a reference code that matches the server log. The owner's health page shows upload and download counts.
 
+**Phone fixes in 1.8:**
+
+- **Two-row top bar:** row 1 shows the app name (plus the speed chip in Technical view and your profile), row 2 the section title, the buttons and a **search button**. Tapping search opens the section's search box; tapping again closes it.
+- **Nothing wider than the screen:** checked at 320, 360, 384, 412 and 480 px and in landscape, with Technical view on and with larger text. Every screen and the main pop-ups were tested.
+- **Pop-up forms:** Cancel and Publish stay visible at the bottom while the form scrolls. The round **+** button never covers them.
+- **Login:** "Continue with Google" is on the first screen. The sign-up and login cards fit even the smallest phones.
+- **Chat:** only one date label is shown at a time; the next day's label replaces it. A quoted or pinned message gets a Telegram-style highlight across the whole row for about 3.5 seconds, even with "reduce motion" turned on.
+- **No pinch or double-tap zoom.**
+- **Settings:** removing or deleting something asks a short question with **No / Yes**.
+
 ### New in 1.7.2
 
 - **New Chat-Dock logo** (the "CD" chat mark) for the app, the browser tab, `favicon.ico`, the iPhone home-screen icon and the installed-app icons, including the Android "maskable" ones.

@@ -299,13 +299,13 @@ export function openModal({ title = '', body = '', wide = false, full = false, c
   return api;
 }
 
-export function confirmBox(message, { okText = 'OK', danger = false, title = 'Are you sure?' } = {}) {
+export function confirmBox(message, { okText = 'OK', noText = 'Cancel', danger = false, title = 'Are you sure?' } = {}) {
   return new Promise((resolve) => {
     let answered = false;
     const m = openModal({
       title,
-      body: `<p class="confirm-text">${esc(message)}</p>
-        <div class="row-end"><button class="btn ghost" data-no>Cancel</button>
+      body: `${message ? `<p class="confirm-text">${esc(message)}</p>` : ''}
+        <div class="row-end"><button class="btn ghost" data-no>${esc(noText)}</button>
         <button class="btn ${danger ? 'danger' : 'primary'}" data-yes>${esc(okText)}</button></div>`,
       onClose: () => { if (!answered) resolve(false); },
     });
@@ -313,6 +313,9 @@ export function confirmBox(message, { okText = 'OK', danger = false, title = 'Ar
     $('[data-yes]', m.el).onclick = () => { answered = true; resolve(true); m.close(); };
   });
 }
+
+// Short yes/no question, e.g. ask('Clear cache?'). Optional one-line note under it.
+export const ask = (question, { danger = true, note = '' } = {}) => confirmBox(note, { title: question, okText: 'Yes', noText: 'No', danger });
 
 // ---------------------------------------------------------------- popover menus
 let activeMenu = null;
