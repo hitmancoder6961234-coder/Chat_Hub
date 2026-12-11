@@ -1,6 +1,6 @@
 // Small fetch wrapper. Every write carries the x-nn header the server expects.
 export class ApiError extends Error {
-  constructor(status, message) { super(message); this.status = status; }
+  constructor(status, message, data = {}) { super(message); this.status = status; this.data = data; }
 }
 
 export async function api(path, { method = 'GET', body, form } = {}) {
@@ -20,7 +20,7 @@ export async function api(path, { method = 'GET', body, form } = {}) {
   try { data = await res.json(); } catch { /* empty body */ }
   if (!res.ok) {
     if (res.status === 401 && !path.startsWith('/api/auth')) window.dispatchEvent(new Event('nn:loggedout'));
-    throw new ApiError(res.status, data.error || `Request failed (${res.status}).`);
+    throw new ApiError(res.status, data.error || `Request failed (${res.status}).`, data);
   }
   return data;
 }
@@ -33,10 +33,11 @@ export function upload(path, form, onProgress) {
     xhr.setRequestHeader('x-nn', '1');
     xhr.responseType = 'json';
     xhr.upload.onprogress = (e) => { if (e.lengthComputable && onProgress) onProgress(e.loaded / e.total); };
+    xhr.upload.onload = () => onProgress?.(1, 'sent');
     xhr.onload = () => {
       const data = xhr.response || {};
       if (xhr.status >= 200 && xhr.status < 300) resolve(data);
-      else reject(new ApiError(xhr.status, data.error || `Upload failed (${xhr.status}).`));
+      else reject(new ApiError(xhr.status, data.error || `Upload failed (${xhr.status}).`, data));
     };
     xhr.onerror = () => reject(new ApiError(0, 'Upload failed. Check your connection.'));
     xhr.send(form);

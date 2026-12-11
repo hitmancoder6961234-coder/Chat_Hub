@@ -11,6 +11,8 @@ import { mountSecret } from './secret.js';
 import { seedDemo, demoUserIds } from './seed.js';
 import { mountGoogle } from './google.js';
 import { mountGroupBot } from './groupbot.js';
+import { mountDrive, DriveError } from './drive.js';
+import { mountNotes, SECTIONS, ACATS } from './notes.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(__dirname, '..');
@@ -125,7 +127,8 @@ const AUTHOR_COLS = `u.username AS a_username, u.display_name AS a_display_name,
   u.avatar_seed AS a_avatar_seed, u.role AS a_role, u.group_role AS a_group_role, u.bot AS a_bot`;
 
 function fileShape(f) {
-  return { id: f.id, name: f.orig_name, mime: f.mime, kind: f.fkind, size: f.size, url: `/files/${f.id}/${encodeURIComponent(f.orig_name)}` };
+  return { id: f.id, name: f.orig_name, mime: f.mime, kind: f.fkind, size: f.size, url: `/files/${f.id}/${encodeURIComponent(f.orig_name)}`,
+    storage: f.storage || 'local', status: f.status || 'ready' };
 }
 
 function reactionsFor(type, ids, viewerId) {
@@ -142,7 +145,7 @@ function reactionsFor(type, ids, viewerId) {
 function filesFor(column, ids) {
   const map = new Map(ids.map((id) => [id, []]));
   if (!ids.length) return map;
-  const rows = all(`SELECT * FROM files WHERE ${column} IN (${ids.map(() => '?').join(',')}) ORDER BY id`, ...ids);
+  const rows = all(`SELECT * FROM files WHERE ${column} IN (${ids.map(() => '?').join(',')}) AND status != 'uploading' AND status != 'failed' ORDER BY id`, ...ids);
   for (const f of rows) map.get(f[column])?.push(fileShape(f));
   return map;
 }
@@ -171,7 +174,12 @@ function decoratePosts(rows, viewer) {
     views: r.views || 0,
     saved: saved.has(r.id),
     pinnedComment: r.pinned_comment || null,
-    canEdit: viewer.id === r.user_id || viewer.role === 'admin',
+    canEdit: nb.canEditPost(viewer, r),
+    canDelete: nb.canDeletePost(viewer, r),
+    section: r.kind === 'note' ? r.section : null,
+    subject: r.subject_id ? { id: r.subject_id, name: r.subject_name || '' } : null,
+    acat: r.acat || null,
+    sharedWithMe: r.kind === 'note' && r.section === 'personal' && r.user_id !== viewer.id,
   }));
 }
 
@@ -262,8 +270,9 @@ function discardUploads(files) {
   for (const f of files || []) fs.rm(f.path, { force: true }, () => {});
 }
 function deleteFileRows(where, ...args) {
-  for (const f of all(`SELECT id, stored_name FROM files WHERE ${where}`, ...args)) {
-    fs.rm(path.join(UPLOAD_DIR, f.stored_name), { force: true }, () => {});
+  for (const f of all(`SELECT id, stored_name, storage FROM files WHERE ${where}`, ...args)) {
+    // Files in a member's Google Drive stay there: only the Chat Hub record is removed.
+    if (f.storage !== 'drive' && f.stored_name) fs.rm(path.join(UPLOAD_DIR, f.stored_name), { force: true }, () => {});
     run('DELETE FROM files WHERE id = ?', f.id);
   }
 }
@@ -363,6 +372,15 @@ function deleteMessage(m) {
   run('INSERT OR REPLACE INTO deleted_messages (message_id, chat_key, deleted_at) VALUES (?,?,?)', m.id, m.chat_key, now());
 }
 const gb = mountGroupBot(app, { db, one, all, run, now, fail, requireUser, hashPassword, deleteMessage });
+// Security events (never tokens or secrets).
+const secLog = (userId, event, detail = '') => run('INSERT INTO security_log (at, user_id, event, detail) VALUES (?,?,?,?)', now(), userId, event, String(detail).slice(0, 300));
+const nb = mountNotes(app, { one, all, run, now, fail, limit, requireUser, str, publicUser, secLog });
+const drive = mountDrive(app, {
+  one, all, run, now, fail, limit, requireUser, readCookie, secLog, uploadDir: UPLOAD_DIR,
+  secureCookie: (req) => COOKIE_SECURE || req.secure,
+});
+// Drive upload rows that never got attached to a note (failed / abandoned) are cleaned up after a day (metadata only).
+setInterval(() => { try { run("DELETE FROM files WHERE storage = 'drive' AND post_id IS NULL AND created_at < ?", now() - 86400_000); } catch { /* */ } }, 3600_000).unref();
 const canPostNews = (u) => u.role === 'admin' || u.role === 'editor';
 
 // ---------------------------------------------------------------- names + auth
@@ -444,7 +462,8 @@ app.post('/api/auth/logout', (req, res) => {
 function meShape(u) {
   let prefs = {};
   try { prefs = JSON.parse(u.prefs || '{}'); } catch { prefs = {}; }
-  return { ...publicUser(u, u), dmPrivacy: u.dm_privacy, showSeen: !!u.show_seen, prefs, google: !!u.google_sub, hasPassword: u.has_password !== 0 };
+  return { ...publicUser(u, u), dmPrivacy: u.dm_privacy, showSeen: !!u.show_seen, prefs, google: !!u.google_sub, hasPassword: u.has_password !== 0,
+    notesPerms: nb.permsOf(u), notesAdmin: nb.isAdmin(u) };
 }
 app.get('/api/me', (req, res) => {
   if (!req.user) return res.json({ user: null });
@@ -560,7 +579,7 @@ app.get('/api/users', requireUser, (req, res) => {
 app.get('/api/users/:username', requireUser, (req, res) => {
   const u = one('SELECT * FROM users WHERE username = ?', req.params.username);
   if (!u) fail(404, 'User not found.');
-  const counts = one(`SELECT SUM(kind='blog') AS blogs, SUM(kind='note') AS notes, SUM(kind='news') AS news FROM posts WHERE user_id = ?`, u.id);
+  const counts = one(`SELECT SUM(kind='blog') AS blogs, SUM(kind='note' AND (section != 'personal' OR user_id = ?)) AS notes, SUM(kind='news') AS news FROM posts WHERE user_id = ?`, req.user.id, u.id);
   res.json({ user: { ...publicUser(u, req.user), acceptsDm: u.dm_privacy === 'everyone' || u.id === req.user.id }, counts });
 });
 app.get('/api/admin/users', requireUser, requireAdmin, (req, res) => {
@@ -598,17 +617,31 @@ app.delete('/api/admin/demo', requireUser, requireAdmin, (req, res) => {
 const KINDS = ['blog', 'note', 'news'];
 const NEWS_CATS = ['Study', 'Jobs', 'Internships', 'Tech', 'Exams', 'Events', 'Scholarships', 'Other'];
 
-function postQuery(where, params, order, lim) {
-  return all(`SELECT p.*, ${AUTHOR_COLS}, (SELECT COUNT(*) FROM comments c WHERE c.post_id = p.id) AS comment_count
+function postQuery(where, params, order, lim, viewerId = 0) {
+  const [vis, visArgs] = nb.visibleSql(viewerId);
+  return all(`SELECT p.*, ${AUTHOR_COLS}, (SELECT COUNT(*) FROM comments c WHERE c.post_id = p.id) AS comment_count,
+                     (SELECT name FROM subjects sj WHERE sj.id = p.subject_id) AS subject_name
                 FROM posts p JOIN users u ON u.id = p.user_id
-               WHERE ${where} ORDER BY ${order} LIMIT ${lim}`, ...params);
+               WHERE (${where}) AND ${vis} ORDER BY ${order} LIMIT ${lim}`, ...params, ...visArgs);
 }
+const postFor = (id, viewer) => postQuery('p.id = ?', [id], 'p.id', 1, viewer.id)[0];
 
 app.get('/api/posts', requireUser, (req, res) => {
   const kind = String(req.query.kind || 'blog');
   if (!KINDS.includes(kind)) fail(400, 'Unknown section.');
   const where = ['p.kind = ?'];
   const params = [kind];
+  let section = null;
+  if (kind === 'note') {
+    section = SECTIONS.includes(req.query.section) ? req.query.section : 'general';
+    where.push('p.section = ?'); params.push(section);
+    if (section === 'personal') { where.push(`(p.user_id = ? OR EXISTS (SELECT 1 FROM note_shares s WHERE s.post_id = p.id AND s.recipient_id = ? AND s.status = 'active'))`); params.push(req.user.id, req.user.id); }
+    if (section === 'academic') {
+      if (ACATS.includes(req.query.acat)) { where.push('p.acat = ?'); params.push(req.query.acat); }
+      if (intOrNull(req.query.subject)) { where.push('p.subject_id = ?'); params.push(intOrNull(req.query.subject)); }
+      else where.push("p.subject_id IN (SELECT id FROM subjects WHERE status = 'active')");
+    }
+  }
   if (req.query.category) { where.push('p.category = ? COLLATE NOCASE'); params.push(String(req.query.category)); }
   if (req.query.author) { where.push('u.username = ?'); params.push(String(req.query.author)); }
   if (req.query.ftype) { where.push('EXISTS (SELECT 1 FROM files f WHERE f.post_id = p.id AND f.fkind = ?)'); params.push(String(req.query.ftype)); }
@@ -628,33 +661,41 @@ app.get('/api/posts', requireUser, (req, res) => {
   const offset = Math.max(0, Math.min(5000, Number(req.query.offset) || 0));
   const before = intOrNull(req.query.before);
   let pinned = [];
-  if (!before && !offset && !req.query.author) pinned = postQuery([...where, 'p.pinned = 1'].join(' AND '), params, 'p.id DESC', 10);
+  if (!before && !offset && !req.query.author) pinned = postQuery([...where, 'p.pinned = 1'].join(' AND '), params, 'p.id DESC', 10, req.user.id);
   const listWhere = [...where, 'p.pinned = 0'];
   const listParams = [...params];
   if (req.query.author) listWhere.pop();
   if (before && sort === 'latest') { listWhere.push('p.id < ?'); listParams.push(before); }
-  const rows = postQuery(listWhere.join(' AND '), listParams, order, sort === 'latest' ? 20 : `20 OFFSET ${offset}`);
-  const categories = all(`SELECT category, COUNT(*) AS n FROM posts WHERE kind = ? AND category != '' GROUP BY category COLLATE NOCASE ORDER BY n DESC LIMIT 40`, kind)
-    .map((r) => r.category);
+  const rows = postQuery(listWhere.join(' AND '), listParams, order, sort === 'latest' ? 20 : `20 OFFSET ${offset}`, req.user.id);
+  const categories = section === 'general' || !section
+    ? all(`SELECT category, COUNT(*) AS n FROM posts WHERE kind = ? AND category != '' AND section = 'general' GROUP BY category COLLATE NOCASE ORDER BY n DESC LIMIT 40`, kind).map((r) => r.category)
+    : section === 'personal'
+      ? all(`SELECT category, COUNT(*) AS n FROM posts WHERE kind = 'note' AND section = 'personal' AND user_id = ? AND category != '' GROUP BY category COLLATE NOCASE ORDER BY n DESC LIMIT 40`, req.user.id).map((r) => r.category)
+      : [];
   res.json({
     pinned: decoratePosts(pinned, req.user),
     posts: decoratePosts(rows, req.user),
     more: rows.length === 20,
     categories,
-    canPost: kind !== 'news' || canPostNews(req.user),
+    canPost: kind === 'news' ? canPostNews(req.user) : section === 'academic' ? nb.can(req.user, 'materials_add') : true,
+    section,
+    perms: kind === 'note' ? nb.permsOf(req.user) : undefined,
+    drive: kind === 'note' ? { enabled: drive.enabled(), connected: drive.isConnected(req.user.id) } : undefined,
   });
 });
 
 app.get('/api/posts/:id', requireUser, (req, res) => {
   const pid = Number(req.params.id);
+  if (!nb.canSeePost(req.user.id, one('SELECT * FROM posts WHERE id = ?', pid))) fail(404, 'This post was deleted.');
   // Count each member once per post.
   if (one('SELECT 1 FROM posts WHERE id = ?', pid) && run('INSERT OR IGNORE INTO post_views (post_id, user_id) VALUES (?,?)', pid, req.user.id).changes) {
     run('UPDATE posts SET views = views + 1 WHERE id = ?', pid);
   }
-  const [row] = postQuery('p.id = ?', [pid], 'p.id', 1);
+  const row = postFor(pid, req.user);
   if (!row) fail(404, 'This post was deleted.');
   const [post] = decoratePosts([row], req.user);
   post.canPinComment = row.user_id === req.user.id || req.user.role === 'admin';
+  if (row.kind === 'note' && row.section === 'personal' && row.user_id === req.user.id) post.shareCount = one("SELECT COUNT(*) AS n FROM note_shares WHERE post_id = ? AND status = 'active'", row.id).n;
   const comments = all(`SELECT c.*, ${AUTHOR_COLS} FROM comments c JOIN users u ON u.id = c.user_id WHERE c.post_id = ? ORDER BY c.id`, row.id);
   const reacts = reactionsFor('comment', comments.map((c) => c.id), req.user.id);
   post.comments = comments.map((c) => ({
@@ -677,7 +718,9 @@ function cleanLink(l) {
   } catch (e) { if (e instanceof HttpError) throw e; fail(400, 'That link does not look valid.'); }
 }
 
-app.post('/api/posts', requireUser, uploadAny.array('files', 10), (req, res) => {
+const mimeOfName = (n) => INLINE_MIME[extOf(n)] || 'application/octet-stream';
+const kindOfName = (n) => EXT_KIND[extOf(n)];
+app.post('/api/posts', requireUser, uploadAny.array('files', 10), async (req, res) => {
   try {
     limit(`post:${req.user.id}`, 20, 60_000);
     const b = req.body || {};
@@ -689,31 +732,73 @@ app.post('/api/posts', requireUser, uploadAny.array('files', 10), (req, res) => 
     let category = str(b.category, 40, { name: 'Category' });
     if (kind === 'news' && !NEWS_CATS.includes(category)) category = 'Other';
     if (kind === 'note' && !(req.files || []).length) fail(400, 'Attach at least one file to share notes.');
+    // Notes: which part of the Notes section, and who may add there.
+    let section = 'general'; let subjectId = null; let acat = '';
+    if (kind === 'note') {
+      section = SECTIONS.includes(b.section) ? b.section : 'general';
+      if (section === 'academic') {
+        if (!nb.can(req.user, 'materials_add')) fail(403, 'Only the owner, admins and members allowed to add academic materials can add here.');
+        acat = ACATS.includes(b.acat) ? b.acat : fail(400, 'Choose Notes, Practical or Assignment.');
+        const subj = one("SELECT * FROM subjects WHERE id = ? AND status = 'active'", intOrNull(b.subjectId));
+        if (!subj) fail(400, 'Choose a subject.');
+        subjectId = subj.id;
+        category = subj.name;
+      }
+    }
+    // Note files go to the uploader's own Google Drive when Drive storage is configured (server storage otherwise).
+    let driveIds = null;
+    if (kind === 'note' && drive.enabled()) {
+      let keys = [];
+      try { keys = JSON.parse(b.keys || '[]'); } catch { keys = []; }
+      limit(`drive-up:${req.user.id}`, 30, 60_000);
+      try {
+        driveIds = await drive.uploadFiles(req.user, req.files || [], section === 'personal' ? 'personal' : section === 'academic' ? 'academic' : 'shared',
+          Array.isArray(keys) ? keys : [], { kindOf: kindOfName, mimeOf: mimeOfName, fixName });
+      } catch (e) {
+        if (e instanceof DriveError) return res.status(e.status).json({ error: e.message, drive: e.code });
+        throw e;
+      }
+    }
     const pinned = b.pinned === '1' && (req.user.role === 'admin' || (kind === 'news' && canPostNews(req.user))) ? 1 : 0;
     const info = run(
-      `INSERT INTO posts (user_id, kind, title, body, category, tags, link, deadline, pinned, created_at, updated_at)
-       VALUES (?,?,?,?,?,?,?,?,?,?,?)`,
+      `INSERT INTO posts (user_id, kind, title, body, category, tags, link, deadline, pinned, created_at, updated_at, section, subject_id, acat)
+       VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
       req.user.id, kind, title, body, category, cleanTags(b.tags), cleanLink(b.link), str(b.deadline, 20, { name: 'Deadline' }),
-      pinned, now(), now());
+      pinned, now(), now(), section, subjectId, acat);
     const id = Number(info.lastInsertRowid);
-    saveFiles(req.files, req.user.id, 'post', { postId: id });
-    const [row] = postQuery('p.id = ?', [id], 'p.id', 1);
-    res.json({ post: decoratePosts([row], req.user)[0] });
+    if (driveIds) { for (const fid of driveIds) run('UPDATE files SET post_id = ? WHERE id = ? AND owner_id = ?', id, fid, req.user.id); }
+    else saveFiles(req.files, req.user.id, 'post', { postId: id });
+    res.json({ post: decoratePosts([postFor(id, req.user)], req.user)[0] });
   } catch (e) { discardUploads(req.files); throw e; }
 });
 
 app.patch('/api/posts/:id', requireUser, (req, res) => {
   const p = one('SELECT * FROM posts WHERE id = ?', Number(req.params.id));
-  if (!p) fail(404, 'Post not found.');
+  if (!p || !nb.canSeePost(req.user.id, p)) fail(404, 'Post not found.');
   const isAdmin = req.user.role === 'admin';
   const b = req.body || {};
+  // Move a note between General Notes and Academic Materials (subject + category).
+  if (p.kind === 'note' && (b.section !== undefined || b.subjectId !== undefined || b.acat !== undefined)) {
+    if (p.section === 'personal' || b.section === 'personal') fail(400, 'Private notes stay in My Notes.');
+    if (!nb.can(req.user, 'materials_edit')) fail(403, 'Only the owner, admins and members allowed to edit academic materials can move notes.');
+    const section = b.section === 'general' ? 'general' : 'academic';
+    if (section === 'general') run("UPDATE posts SET section = 'general', subject_id = NULL, acat = '', updated_at = ? WHERE id = ?", now(), p.id);
+    else {
+      const subj = one("SELECT * FROM subjects WHERE id = ? AND status = 'active'", intOrNull(b.subjectId ?? p.subject_id));
+      if (!subj) fail(400, 'Choose a subject.');
+      const acat = ACATS.includes(b.acat ?? p.acat) ? (b.acat ?? p.acat) : fail(400, 'Choose Notes, Practical or Assignment.');
+      run("UPDATE posts SET section = 'academic', subject_id = ?, acat = ?, category = ?, updated_at = ? WHERE id = ?", subj.id, acat, subj.name, now(), p.id);
+    }
+    secLog(req.user.id, 'material_moved', `post ${p.id} -> ${section}`);
+  }
   if (b.pinned !== undefined) {
-    if (!(isAdmin || (p.kind === 'news' && canPostNews(req.user)))) fail(403, 'Not allowed to pin.');
+    if (p.section === 'personal' && p.kind === 'note') fail(400, 'Private notes cannot be pinned.');
+    if (!(isAdmin || (p.kind === 'news' && canPostNews(req.user)) || (p.kind === 'note' && p.section === 'academic' && nb.can(req.user, 'materials_edit')))) fail(403, 'Not allowed to pin.');
     run('UPDATE posts SET pinned = ? WHERE id = ?', b.pinned ? 1 : 0, p.id);
   }
   const editing = ['title', 'body', 'category', 'tags', 'link', 'deadline'].some((k) => b[k] !== undefined);
   if (editing) {
-    if (p.user_id !== req.user.id && !isAdmin) fail(403, 'You can only edit your own posts.');
+    if (!nb.canEditPost(req.user, p)) fail(403, p.section === 'academic' ? 'You are not allowed to edit academic materials.' : 'You can only edit your own posts.');
     run(`UPDATE posts SET title = ?, body = ?, category = ?, tags = ?, link = ?, deadline = ?, updated_at = ? WHERE id = ?`,
       b.title !== undefined ? str(b.title, 150, { required: true, name: 'Title' }) : p.title,
       b.body !== undefined ? str(b.body, 20000, { name: 'Text' }) : p.body,
@@ -723,14 +808,14 @@ app.patch('/api/posts/:id', requireUser, (req, res) => {
       b.deadline !== undefined ? str(b.deadline, 20, { name: 'Deadline' }) : p.deadline,
       now(), p.id);
   }
-  const [row] = postQuery('p.id = ?', [p.id], 'p.id', 1);
-  res.json({ post: decoratePosts([row], req.user)[0] });
+  res.json({ post: decoratePosts([postFor(p.id, req.user)], req.user)[0] });
 });
 
 app.delete('/api/posts/:id', requireUser, (req, res) => {
   const p = one('SELECT * FROM posts WHERE id = ?', Number(req.params.id));
-  if (!p) return res.json({ ok: true });
-  if (p.user_id !== req.user.id && req.user.role !== 'admin') fail(403, 'You can only delete your own posts.');
+  if (!p || !nb.canSeePost(req.user.id, p)) return res.json({ ok: true });
+  if (!nb.canDeletePost(req.user, p)) fail(403, p.section === 'academic' ? 'You are not allowed to delete academic materials.' : 'You can only delete your own posts.');
+  if (p.kind === 'note' && p.section === 'academic') secLog(req.user.id, 'material_deleted', `post ${p.id} "${p.title.slice(0, 60)}"`);
   deleteFileRows('post_id = ?', p.id);
   run(`DELETE FROM reactions WHERE target_type = 'comment' AND target_id IN (SELECT id FROM comments WHERE post_id = ?)`, p.id);
   run(`DELETE FROM reactions WHERE target_type = 'post' AND target_id = ?`, p.id);
@@ -740,8 +825,8 @@ app.delete('/api/posts/:id', requireUser, (req, res) => {
 
 app.post('/api/posts/:id/comments', requireUser, (req, res) => {
   limit(`comment:${req.user.id}`, 30, 60_000);
-  const p = one('SELECT id FROM posts WHERE id = ?', Number(req.params.id));
-  if (!p) fail(404, 'Post not found.');
+  const p = one('SELECT * FROM posts WHERE id = ?', Number(req.params.id));
+  if (!p || !nb.canSeePost(req.user.id, p)) fail(404, 'Post not found.');
   const body = str(req.body?.body, 2000, { required: true, name: 'Comment' });
   let parent = intOrNull(req.body?.parentId);
   if (parent) {
@@ -776,13 +861,13 @@ app.post('/api/posts/:id/pin-comment', requireUser, (req, res) => {
 // ---------------------------------------------------------------- bookmarks
 app.post('/api/bookmarks/:postId', requireUser, (req, res) => {
   const pid = Number(req.params.postId);
-  if (!one('SELECT 1 FROM posts WHERE id = ?', pid)) fail(404, 'Post not found.');
+  if (!nb.canSeePost(req.user.id, one('SELECT * FROM posts WHERE id = ?', pid))) fail(404, 'Post not found.');
   const had = run('DELETE FROM bookmarks WHERE user_id = ? AND post_id = ?', req.user.id, pid).changes;
   if (!had) run('INSERT INTO bookmarks (user_id, post_id, created_at) VALUES (?,?,?)', req.user.id, pid, now());
   res.json({ saved: !had });
 });
 app.get('/api/bookmarks', requireUser, (req, res) => {
-  const rows = postQuery('p.id IN (SELECT post_id FROM bookmarks WHERE user_id = ?)', [req.user.id], 'p.id DESC', 200);
+  const rows = postQuery('p.id IN (SELECT post_id FROM bookmarks WHERE user_id = ?)', [req.user.id], 'p.id DESC', 200, req.user.id);
   res.json({ posts: decoratePosts(rows, req.user) });
 });
 
@@ -793,8 +878,8 @@ app.post('/api/react', requireUser, (req, res) => {
   const { type, id, emoji } = req.body || {};
   if (!['post', 'comment', 'msg'].includes(type) || !EMOJIS.includes(emoji)) fail(400, 'Bad reaction.');
   const tid = Number(id);
-  if (type === 'post' && !one('SELECT 1 FROM posts WHERE id = ?', tid)) fail(404, 'Not found.');
-  if (type === 'comment' && !one('SELECT 1 FROM comments WHERE id = ?', tid)) fail(404, 'Not found.');
+  if (type === 'post' && !nb.canSeePost(req.user.id, one('SELECT * FROM posts WHERE id = ?', tid))) fail(404, 'Not found.');
+  if (type === 'comment' && !nb.canSeePost(req.user.id, one('SELECT p.* FROM comments c JOIN posts p ON p.id = c.post_id WHERE c.id = ?', tid))) fail(404, 'Not found.');
   if (type === 'msg') {
     const m = one('SELECT chat_key FROM messages WHERE id = ?', tid);
     if (!m || !canSeeChat(req.user.id, m.chat_key)) fail(404, 'Not found.');
@@ -994,7 +1079,7 @@ app.get('/api/ping', requireUser, (req, res) => {
   const uid = req.user.id;
   const unreadIn = (where, ...a) => one(`SELECT COUNT(*) AS n FROM messages m WHERE ${where} AND ${gb.visibleSql(req.user)} AND m.user_id != ?
       AND m.id > COALESCE((SELECT last_id FROM chat_reads r WHERE r.user_id = ? AND r.chat_key = m.chat_key), 0)`, ...a, uid, uid).n;
-  const latest = (kind) => one('SELECT MAX(id) AS id FROM posts WHERE kind = ?', kind).id || 0;
+  const latest = (kind) => one("SELECT MAX(id) AS id FROM posts WHERE kind = ? AND section != 'personal'", kind).id || 0;
   const newest = one(`SELECT m.id, m.chat_key, m.body, u.display_name FROM messages m JOIN users u ON u.id = m.user_id
                        WHERE (m.chat_key = 'group' OR m.chat_key LIKE ? OR m.chat_key LIKE ?) AND ${gb.visibleSql(req.user)} AND m.user_id != ?
                        ORDER BY m.id DESC LIMIT 1`, `dm:${uid}:%`, `dm:%:${uid}`, uid);
@@ -1039,7 +1124,7 @@ app.get('/api/search', requireUser, (req, res) => {
     if (author) { w.push('p.user_id = ?'); a.push(author.id); }
     if (scope) { w.push('p.kind = ?'); a.push(scope); }
     if (ops.type) { w.push('EXISTS (SELECT 1 FROM files f WHERE f.post_id = p.id AND f.fkind = ?)'); a.push(ops.type); }
-    posts = postQuery(w.join(' AND ') || '1', a, 'p.id DESC', 40);
+    posts = postQuery(w.join(' AND ') || '1', a, 'p.id DESC', 40, uid);
   }
   let files = [];
   if (!scope || scope === 'files' || scope === 'note') {
@@ -1047,8 +1132,9 @@ app.get('/api/search', requireUser, (req, res) => {
     if (text) { w.push('f.orig_name LIKE ?'); a.push(q); }
     if (author) { w.push('f.owner_id = ?'); a.push(author.id); }
     if (ops.type) { w.push('f.fkind = ?'); a.push(ops.type); }
+    const [vis, visArgs] = nb.visibleSql(uid);
     files = all(`SELECT f.*, p.title AS post_title, p.kind AS post_kind FROM files f JOIN posts p ON p.id = f.post_id
-                  WHERE ${w.join(' AND ')} ORDER BY f.id DESC LIMIT 40`, ...a)
+                  WHERE ${w.join(' AND ')} AND f.status NOT IN ('uploading', 'failed') AND ${vis} ORDER BY f.id DESC LIMIT 40`, ...a, ...visArgs)
       .map((f) => ({ ...fileShape(f), postId: f.post_id, postTitle: f.post_title, postKind: f.post_kind }));
   }
   const users = (!scope || scope === 'people') && !author && !ops.type && text
@@ -1091,7 +1177,7 @@ app.get('/api/stats', requireUser, (req, res) => {
   bucket(all(`SELECT created_at FROM messages WHERE chat_key = 'group' AND created_at >= ?`, first), 'messages');
   bucket(all('SELECT created_at FROM comments WHERE created_at >= ?', first), 'comments');
   const tagCount = new Map();
-  for (const { tags } of all(`SELECT tags FROM posts WHERE tags != ''`)) for (const tg of tags.split(',')) if (tg) tagCount.set(tg, (tagCount.get(tg) || 0) + 1);
+  for (const { tags } of all(`SELECT tags FROM posts WHERE tags != '' AND section != 'personal'`)) for (const tg of tags.split(',')) if (tg) tagCount.set(tg, (tagCount.get(tg) || 0) + 1);
   const out = {
     users: one('SELECT COUNT(*) AS n FROM users').n,
     online: one('SELECT COUNT(*) AS n FROM users WHERE last_seen > ? AND show_seen = 1', t - ONLINE_MS).n,
@@ -1264,19 +1350,36 @@ app.get('/api/wallpapers/photos', requireUser, async (req, res) => {
 });
 
 // ---------------------------------------------------------------- files
-function sendFile(req, res) {
+// Errors for file links: a readable page when opened in the browser, JSON for the app.
+function fileError(req, res, status, message) {
+  if ((req.get('accept') || '').includes('text/html')) {
+    res.status(status).type('html').send(`<!DOCTYPE html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>File unavailable</title>
+<body style="font-family:system-ui,sans-serif;background:#0d1117;color:#e6edf3;display:grid;place-items:center;min-height:90vh;margin:0;padding:20px">
+<div style="max-width:440px;text-align:center"><div style="font-size:42px">📄</div><h2>File unavailable</h2><p>${String(message).replace(/[<>&]/g, '')}</p><p><a style="color:#58a6ff" href="/">Back to Chat Hub</a></p></div>`);
+  } else res.status(status).json({ error: message });
+}
+async function sendFile(req, res) {
   if (!req.user) fail(401, 'Please log in.');
   const f = one('SELECT * FROM files WHERE id = ?', Number(req.params.id));
-  if (!f) fail(404, 'File not found.');
+  if (!f || ['uploading', 'failed'].includes(f.status)) return fileError(req, res, 404, 'File not found.');
   let allowed = false;
-  if (f.scope === 'post' || f.scope === 'avatar') allowed = true;
+  if (f.scope === 'avatar') allowed = true;
+  else if (f.scope === 'post') allowed = nb.canSeePost(req.user.id, one('SELECT * FROM posts WHERE id = ?', f.post_id));
   else if (f.scope === 'wallpaper') allowed = f.owner_id === req.user.id;
   else if (f.scope === 'message') {
     const m = one('SELECT chat_key FROM messages WHERE id = ?', f.message_id);
     allowed = !!m && canSeeChat(req.user.id, m.chat_key);
   }
-  if (!allowed) fail(404, 'File not found.');
+  if (!allowed) { secLog(req.user.id, 'file_access_denied', `file ${f.id}`); return fileError(req, res, 404, 'File not found.'); }
   const inline = f.mime !== 'application/octet-stream' && req.query.download === undefined;
+  if (f.storage === 'drive') {
+    limit(`dl:${req.user.id}`, 240, 60_000);
+    try { await drive.streamDownload(f, res, { inline }); } catch (e) {
+      if (!(e instanceof DriveError)) throw e;
+      if (!res.headersSent) fileError(req, res, e.status, e.message);
+    }
+    return;
+  }
   res.set('Content-Type', f.mime);
   res.set('Cache-Control', 'private, max-age=604800');
   res.attachment(f.orig_name);

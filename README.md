@@ -16,6 +16,22 @@ A website and installable app for a college crew to share **notes, blogs and cam
 | **Nexus Stats** | Community dashboard: members online, posts, activity over 14 days, storage by file type, top tags and contributors, plus live system diagnostics. |
 | **Settings** | Profile, username, theme, accent colour, text size, wallpapers per section, privacy, password, devices, notifications, install app, and member roles (admin). |
 
+### New in 1.6
+
+- **Notes, reorganised:** three tabs.
+  - **General Notes** is for everyone.
+  - **Academic Materials** has subjects, each with separate **Notes / Practical / Assignment** collections.
+  - **My Notes** is private to you. You can share a note read-only with chosen members.
+- **Subjects:** add, rename, archive, restore, delete and search them. Deleting a subject moves its materials to General Notes and never deletes files.
+- **Who manages Academic Materials:** the owner, admins, and members given these authorities in **Settings → Notes authorities**: manage subjects, add, edit or delete materials. Everyone can view and download. Every rule is checked on the server.
+- **Google Drive storage (optional):** note files are saved in the uploader's **own Google Drive** (`Chat Hub/Personal Notes`, `Shared Files` and `Academic Materials`), using Google's narrow `drive.file` permission.
+  - You are asked to connect at your first upload, and the upload then continues by itself.
+  - Other members download through Chat Hub, so they don't need Google.
+  - Tokens are stored encrypted. Disconnecting never deletes Drive files.
+  - Until the owner turns this on, notes use server storage, and the files can be moved to Drive later.
+  - Setup: DEPLOY.md, section 3E.
+- Existing notes appear in General Notes. Nothing was moved or deleted.
+
 ### New in 1.5
 
 - **Every admin action is announced publicly and names the admin**, like Telegram's service messages. For example: "⛔ **Pixel Ranger** (@PixelRanger3524) banned **X** (@x). Reason: spam". This covers mute, unmute, warn, ban, unban, delete, purge, pin, unpin, lock, unlock, slow mode, anti-flood, media, links, filters, rules, welcome, promote and demote. Automatic flood mutes are signed by Nexus Bot. Info commands stay private.

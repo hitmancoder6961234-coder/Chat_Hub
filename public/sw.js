@@ -1,12 +1,12 @@
 // NoteNexus service worker: offline app shell + on-device cache for big 4K-8K wallpapers.
-const VERSION = 'nn-v6';
+const VERSION = 'nn-v7';
 const SHELL = `${VERSION}-shell`;
 const WALLS = 'nn-wallpapers';
 const MAX_WALLS = 40;
 const SHELL_FILES = [
   '/', '/index.html', '/css/app.css', '/manifest.webmanifest', '/icons/icon.svg', '/icons/icon-192.png',
   '/js/app.js', '/js/api.js', '/js/ui.js', '/js/store.js', '/js/auth.js', '/js/posts.js', '/js/chat.js',
-  '/js/reactions.js', '/js/search.js', '/js/settings.js', '/js/wallpaper.js', '/js/secret.js', '/js/stats.js', '/js/palette.js', '/js/bots.js', '/js/fit.js',
+  '/js/reactions.js', '/js/search.js', '/js/settings.js', '/js/wallpaper.js', '/js/secret.js', '/js/stats.js', '/js/palette.js', '/js/bots.js', '/js/drive.js', '/js/fit.js',
 ];
 const WALL_HOSTS = /(^|\.)wallhaven\.cc$|(^|\.)picsum\.photos$|^i\.pinimg\.com$/;
 

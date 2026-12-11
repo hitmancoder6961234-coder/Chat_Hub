@@ -178,6 +178,29 @@ The site uses Google's standard sign-in redirect. It asks only for an account ID
 
 Never commit the client secret. If it leaks, reset it in the Google console.
 
+## 3E. Google Drive storage for notes (optional)
+
+When this is on, every member's note files (My Notes, General Notes, Academic Materials) are saved in **their own Google Drive**, in a `Chat Hub` folder, instead of on the server. Chat attachments, avatars and wallpapers always stay on the server. Until it is turned on, notes use server storage, and members can move those files to their Drive later (**Settings → Google Drive storage → Move my notes files to my Drive**).
+
+It uses the same OAuth client as 3D.
+
+1. In the Google Cloud project: **APIs & Services → Library → Google Drive API → Enable**.
+2. **OAuth consent screen → Data access (Scopes) → Add or remove scopes**: add `.../auth/drive.file` (plus `openid` and `email`). `drive.file` is a *non-sensitive* scope: Chat Hub can only see files it created itself, never the rest of a member's Drive.
+3. **Credentials → your OAuth client → Authorized redirect URIs**: add `https://chat-hub.opscloud.eu.cc/auth/drive/callback` (keep the `/auth/google/callback` one).
+4. **Branding**: set the app home page `https://chat-hub.opscloud.eu.cc/` and privacy policy `https://chat-hub.opscloud.eu.cc/privacy.html` (the page ships with the app).
+5. **Audience → Publish app** (status *In production*). While the app is in *Testing*, Google allows at most **100 listed test users**, and their access **expires after 7 days** (then members must reconnect). Apps that use only non-sensitive scopes like `drive.file` need only Google's basic (brand) verification, and members do not see the "unverified app" warning.
+6. On the server only, in `~/chat-hub/docker-compose.yml`, set `TOKEN_ENC_KEY` to a long random value, for example from `openssl rand -base64 48`. Then run `docker compose up -d`.
+   - The key encrypts the members' Google tokens. **Keep it with your backups.** If it is lost or changed, every member has to reconnect Google Drive (their files are not lost).
+   - Never commit it.
+7. Check: Settings → **Google Drive storage** shows *Not connected* with a **Connect Google Drive** button. The first note upload asks for permission in a pop-up, then continues by itself.
+
+Limits to know:
+
+- Downloads are streamed through the server with the uploader's permission, so members don't need Google to open shared files. This uses server bandwidth, but not disk.
+- If an uploader disconnects Drive, deletes a file in Drive, or Google removes access, that file shows a clear "unavailable" message until they reconnect or upload it again.
+- Google API quotas are far above what 100–200 members use. A member's own Drive space (15 GB free) is their limit; a full Drive gives a clear message.
+- Owners and admins can see connection health and security events in **Settings → Google Drive health & security log**.
+
 ## 4. First run
 
 1. Open your https address and **create the first account**. It becomes the **admin**, so do this before sharing the link.
@@ -187,7 +210,7 @@ Never commit the client secret. If it leaks, reset it in the Google console.
 
 ## 5. Backups (do this!)
 
-Everything (database and uploaded files) is in one folder:
+Everything on the server (database and server-stored files) is in one folder. Notes saved in members' Google Drives are not in it, but they stay safe in those Drives. Also keep a copy of `TOKEN_ENC_KEY` with your backups:
 
 - **Docker:** the `~/chat-hub/data` folder
   ```bash

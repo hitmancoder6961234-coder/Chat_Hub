@@ -8,6 +8,7 @@ import {
 import { reactsHTML, bindReacts } from './reactions.js';
 import { openWallpaperPicker } from './wallpaper.js';
 import { startSecretChat } from './secret.js';
+import { connectDrive, shareNote, moveNote, manageSubjects, ACAT_LABEL, myPerms } from './drive.js';
 
 export const KIND = {
   blog: { section: 'blogs', title: 'Blogs', sub: 'Write-ups, tutorials, project stories and experiences', icon: 'blogs', newLabel: 'Write a blog', empty: 'No blogs yet. Be the first to write one!' },
@@ -52,7 +53,7 @@ function filesHTML(p, full) {
     out += `<div class="file-list">${others.map((f) => `
       <div class="file-row">
         <span class="f-ic k-${f.kind}">${FILE_ICON[f.kind] || '📎'}</span>
-        <div class="f-meta"><b title="${esc(f.name)}">${esc(f.name)}</b><small>${f.kind.toUpperCase()} · ${fmtSize(f.size)}<span class="tech-only"> · ${esc(f.mime)} · ${f.size.toLocaleString()} B · file#${f.id}</span></small></div>
+        <div class="f-meta"><b title="${esc(f.name)}">${esc(f.name)}</b><small>${f.kind.toUpperCase()} · ${fmtSize(f.size)}${f.storage === 'drive' ? ` · <span class="drive-tag" title="Stored in ${esc(p.author.displayName)}'s Google Drive">☁️ Drive</span>` : ''}${f.status === 'missing' ? ' · <span class="drive-warn">unavailable</span>' : ''}<span class="tech-only"> · ${esc(f.mime)} · ${f.size.toLocaleString()} B · file#${f.id}</span></small></div>
         ${f.kind === 'pdf' ? `<a class="icon-btn" href="${esc(f.url)}" target="_blank" rel="noopener" title="Open">${icon('open', 19)}</a>` : ''}
         <a class="icon-btn" href="${esc(f.url)}?download" download title="Download">${icon('download', 19)}</a>
       </div>`).join('')}</div>`;
@@ -64,6 +65,13 @@ function filesHTML(p, full) {
     }
   }
   return out;
+}
+
+function noteBadges(p) {
+  if (p.kind !== 'note') return '';
+  if (p.section === 'academic') return `<span class="cat acad">📚 ${esc(p.subject?.name || 'Subject')} · ${ACAT_LABEL[p.acat] || ''}</span>`;
+  if (p.section === 'personal') return p.sharedWithMe ? `<span class="cat priv">👥 Shared with you by @${esc(p.author.username)}</span>` : '<span class="cat priv">🔒 Private</span>';
+  return '';
 }
 
 export function postCard(p, { full = false } = {}) {
@@ -78,7 +86,7 @@ export function postCard(p, { full = false } = {}) {
       ${p.pinned ? `<span class="pin-badge" title="Pinned">${icon('pin', 16)}</span>` : ''}
       <button class="icon-btn" data-act="menu" aria-label="More">${icon('more', 20)}</button>
     </header>
-    <div class="post-tags-row">${cat}${p.kind === 'news' ? deadlineHTML(p.deadline) : ''}</div>
+    <div class="post-tags-row">${noteBadges(p)}${p.section === 'academic' ? '' : cat}${p.kind === 'news' ? deadlineHTML(p.deadline) : ''}</div>
     <h3 class="post-title">${full ? esc(p.title) : `<a href="#/post/${p.id}">${esc(p.title)}</a>`}</h3>
     ${p.body ? `<div class="post-body md">${body}</div>` : ''}
     ${long ? `<a class="read-more" href="#/post/${p.id}">Read more</a>` : ''}
@@ -121,7 +129,9 @@ function bindCards(root, lookup, { onDeleted, onChanged, onSaveToggled } = {}) {
       openLightbox(p.files.filter((f) => f.kind === 'image'), Number(e.target.closest('[data-act]').dataset.i));
     } else if (act === 'menu') {
       const me = state.me;
-      const canPin = me.role === 'admin' || (p.kind === 'news' && me.role === 'editor');
+      const canPin = p.section !== 'personal' && (me.role === 'admin' || (p.kind === 'news' && me.role === 'editor') || (p.section === 'academic' && myPerms().materials_edit));
+      const ownPrivate = p.kind === 'note' && p.section === 'personal' && !p.sharedWithMe;
+      const canMove = p.kind === 'note' && p.section !== 'personal' && myPerms().materials_edit;
       openMenu(e.target.closest('[data-act]'), [
         { label: 'Copy link', icon: 'link', onClick: () => copyText(`${location.origin}/#/post/${p.id}`) },
         { label: 'Copy as Markdown', icon: 'copy', onClick: () => copyText(`## ${p.title}\n\n${p.body}\n\n${location.origin}/#/post/${p.id}`) },
@@ -129,9 +139,12 @@ function bindCards(root, lookup, { onDeleted, onChanged, onSaveToggled } = {}) {
         canPin ? { label: p.pinned ? 'Unpin' : 'Pin to top', icon: 'pin', onClick: async () => {
           try { const r = await api(`/api/posts/${p.id}`, { method: 'PATCH', body: { pinned: !p.pinned } }); onChanged?.(r.post); } catch (err) { errToast(err); }
         } } : null,
+        ownPrivate ? { label: 'Share with members…', icon: 'open', onClick: () => shareNote(p) } : null,
+        canMove ? { label: 'Move to…', icon: 'notes', onClick: () => moveNote(p, (np) => (np.section !== p.section || np.subject?.id !== p.subject?.id || np.acat !== p.acat ? onDeleted?.(p) : onChanged?.(np))) } : null,
         p.canEdit ? { label: 'Edit', icon: 'edit', onClick: () => openComposer(p.kind, { post: p, onSaved: onChanged }) } : null,
-        p.canEdit ? { label: 'Delete', icon: 'trash', danger: true, onClick: async () => {
-          if (!(await confirmBox('Delete this post with all its files and comments?', { danger: true, okText: 'Delete' }))) return;
+        p.canDelete ? { label: 'Delete', icon: 'trash', danger: true, onClick: async () => {
+          const inDrive = p.files.some((f) => f.storage === 'drive');
+          if (!(await confirmBox(inDrive ? 'Delete this post and its comments from Chat Hub? The files stay in the uploader\'s Google Drive.' : 'Delete this post with all its files and comments?', { danger: true, okText: 'Delete' }))) return;
           try { await api(`/api/posts/${p.id}`, { method: 'DELETE' }); toast('Deleted'); onDeleted?.(p); } catch (err) { errToast(err); }
         } } : null,
       ]);
@@ -142,7 +155,9 @@ function bindCards(root, lookup, { onDeleted, onChanged, onSaveToggled } = {}) {
 // ---------------------------------------------------------------- feed page
 export function renderFeed(el, kind) {
   const k = KIND[kind];
-  const st = { category: '', ftype: '', q: '', before: null, offset: 0, sort: local.get(`sort:${kind}`, 'latest'), more: false, loading: false, map: new Map() };
+  const st = { category: '', ftype: '', q: '', before: null, offset: 0, sort: local.get(`sort:${kind}`, 'latest'), more: false, loading: false, map: new Map(),
+    section: local.get('notes:section', 'general'), acat: local.get('notes:acat', 'notes'), subject: 0, subjects: [] };
+  const isNote = kind === 'note';
   el.innerHTML = `<div class="page">
     <header class="page-head glass feed-head">
       <div class="ph-title">${icon(k.icon, 28)}<div><h1>${k.title}</h1><p>${k.sub}</p></div></div>
@@ -154,6 +169,14 @@ export function renderFeed(el, kind) {
     <div class="filters glass">
       <div class="filter-top"><div class="search-inline">${icon('search', 18)}<input type="search" placeholder="Search ${k.title.toLowerCase()}…" maxlength="80"></div>
         <div class="seg sort-seg" title="Sort">${[['latest', 'Latest'], ['top', 'Top'], ['discussed', 'Discussed'], ['viewed', 'Viewed']].map(([v, l]) => `<button data-sort="${v}">${l}</button>`).join('')}</div></div>
+      ${isNote ? `<div class="notes-nav">
+        <div class="seg sec-seg">${[['general', '📂 General Notes'], ['academic', '📚 Academic'], ['personal', '🔒 My Notes']].map(([v, l]) => `<button data-section="${v}">${l}</button>`).join('')}</div>
+        <div class="acad-nav" hidden>
+          <div class="seg acat-seg">${Object.entries(ACAT_LABEL).map(([v, l]) => `<button data-acat="${v}">${l}</button>`).join('')}</div>
+          <div class="chips subj-chips"></div>
+        </div>
+        <p class="sec-hint muted small"></p>
+      </div>` : ''}
       ${kind === 'note' ? `<div class="chips ftypes">${FTYPES.map(([v, l]) => `<button class="chip ${v === '' ? 'on' : ''}" data-ftype="${v}">${v ? FILE_ICON[v] : '🗂️'} ${l}</button>`).join('')}</div>` : ''}
       <div class="chips cats"></div>
     </div>
@@ -166,6 +189,35 @@ export function renderFeed(el, kind) {
   const fab = $('.fab', el);
   const cats = $('.cats', el);
 
+  const HINT = {
+    general: 'Random notes, quick revision, important info and other study material shared by everyone.',
+    academic: 'Subject-wise Notes, Practical and Assignment files. Everyone can view and download.',
+    personal: 'Only you can see these, unless you share one with chosen members.',
+  };
+  const NEW_LABEL = { general: 'Upload notes', academic: 'Add material', personal: 'Add private note' };
+  const EMPTY = {
+    general: k.empty,
+    academic: 'Nothing here yet for this subject and category.',
+    personal: 'No private notes yet. Upload notes only you can see.',
+  };
+  async function loadSubjects() {
+    try { st.subjects = (await api('/api/subjects')).subjects; } catch { st.subjects = []; }
+    if (st.subject && !st.subjects.some((x) => x.id === st.subject)) st.subject = 0;
+    const can = myPerms().subjects;
+    $('.subj-chips', el).innerHTML = `<button class="chip ${st.subject ? '' : 'on'}" data-subject="0">All subjects</button>${st.subjects.map((x) => `<button class="chip ${x.id === st.subject ? 'on' : ''}" data-subject="${x.id}">${esc(x.name)} <small>${x.counts[st.acat] || ''}</small></button>`).join('')}${can ? `<button class="chip add-chip" data-subjects>${icon('plus', 15)} Add / manage subjects</button>` : ''}${!st.subjects.length && !can ? '<span class="muted small">No subjects yet.</span>' : ''}`;
+  }
+  function syncNoteNav() {
+    if (!isNote) return;
+    $$('[data-section]', el).forEach((x) => x.classList.toggle('on', x.dataset.section === st.section));
+    $$('[data-acat]', el).forEach((x) => x.classList.toggle('on', x.dataset.acat === st.acat));
+    $('.acad-nav', el).hidden = st.section !== 'academic';
+    cats.hidden = st.section === 'academic';
+    $('.sec-hint', el).textContent = HINT[st.section];
+    $('span', newBtn).textContent = NEW_LABEL[st.section];
+    fab.setAttribute('aria-label', NEW_LABEL[st.section]);
+    if (st.section === 'academic') loadSubjects();
+  }
+
   if (kind === 'news') {
     cats.innerHTML = `<button class="chip on" data-cat="">All</button>${Object.entries(NEWS_CATS).map(([c, col]) => `<button class="chip" data-cat="${c}" style="--c:${col}">${c}</button>`).join('')}`;
   }
@@ -176,6 +228,10 @@ export function renderFeed(el, kind) {
     if (reset) { st.before = null; st.offset = 0; feed.innerHTML = '<div class="loading-row"><span class="spin"></span></div>'; }
     try {
       const qs = new URLSearchParams({ kind });
+      if (isNote) {
+        qs.set('section', st.section);
+        if (st.section === 'academic') { qs.set('acat', st.acat); if (st.subject) qs.set('subject', st.subject); }
+      }
       if (st.category) qs.set('category', st.category);
       if (st.ftype) qs.set('ftype', st.ftype);
       if (st.q) qs.set('q', st.q);
@@ -185,18 +241,18 @@ export function renderFeed(el, kind) {
         feed.innerHTML = '';
         st.map.clear();
         newBtn.hidden = fab.hidden = !data.canPost;
-        if (kind !== 'news') {
+        if (kind !== 'news' && !(isNote && st.section === 'academic')) {
           cats.innerHTML = data.categories.length ? `<button class="chip ${st.category ? '' : 'on'}" data-cat="">${kind === 'note' ? 'All subjects' : 'All topics'}</button>${data.categories.map((c) => `<button class="chip ${c === st.category ? 'on' : ''}" data-cat="${esc(c)}">${esc(c)}</button>`).join('')}` : '';
         }
         const top = Math.max(0, ...data.posts.map((p) => p.id), ...data.pinned.map((p) => p.id));
-        if (!st.q && !st.category && !st.ftype) local.set(`seen:${kind}`, Math.max(top, local.get(`seen:${kind}`, 0)));
+        if (!st.q && !st.category && !st.ftype && (!isNote || st.section === 'general')) local.set(`seen:${kind}`, Math.max(top, local.get(`seen:${kind}`, 0)));
         window.dispatchEvent(new Event('nn:seen'));
       }
       const list = [...data.pinned, ...data.posts];
       for (const p of list) st.map.set(p.id, p);
       feed.insertAdjacentHTML('beforeend', list.map((p) => postCard(p)).join(''));
       if (reset && !list.length) {
-        feed.innerHTML = `<div class="empty card">${st.q || st.category || st.ftype ? 'Nothing matches that filter.' : k.empty}</div>`;
+        feed.innerHTML = `<div class="empty card">${st.q || st.category || st.ftype ? 'Nothing matches that filter.' : isNote ? EMPTY[st.section] : k.empty}</div>`;
       }
       st.more = data.more;
       st.before = data.posts.length ? data.posts[data.posts.length - 1].id : st.before;
@@ -216,6 +272,13 @@ export function renderFeed(el, kind) {
     },
   });
   el.addEventListener('click', (e) => {
+    const sec = e.target.closest('[data-section]');
+    if (sec) { st.section = sec.dataset.section; st.category = ''; local.set('notes:section', st.section); syncNoteNav(); load(true); return; }
+    const ac = e.target.closest('[data-acat]');
+    if (ac) { st.acat = ac.dataset.acat; local.set('notes:acat', st.acat); syncNoteNav(); load(true); return; }
+    const sj = e.target.closest('[data-subject]');
+    if (sj) { st.subject = Number(sj.dataset.subject); $$('[data-subject]', el).forEach((x) => x.classList.toggle('on', x === sj)); load(true); return; }
+    if (e.target.closest('[data-subjects]')) { manageSubjects(() => loadSubjects()); return; }
     const c = e.target.closest('[data-cat]');
     if (c) { st.category = c.dataset.cat; $$('[data-cat]', el).forEach((x) => x.classList.toggle('on', x === c)); load(true); return; }
     const so = e.target.closest('[data-sort]');
@@ -227,24 +290,31 @@ export function renderFeed(el, kind) {
   $('.feed-more button', el).onclick = () => load(false);
   $('[data-wp]', el).onclick = () => openWallpaperPicker(k.section);
   $$('[data-sort]', el).forEach((x) => x.classList.toggle('on', x.dataset.sort === st.sort));
-  const compose = () => openComposer(kind, { onSaved: () => load(true) });
+  const compose = () => openComposer(kind, { onSaved: () => load(true), ctx: isNote ? { section: st.section, acat: st.acat, subjectId: st.subject } : null });
   newBtn.onclick = compose;
   fab.onclick = compose;
+  syncNoteNav();
   load(true);
 }
 
 // ---------------------------------------------------------------- composer
-export function openComposer(kind, { post = null, onSaved } = {}) {
+export function openComposer(kind, { post = null, onSaved, ctx = null } = {}) {
   const k = KIND[kind];
   const editing = !!post;
+  const section = kind === 'note' ? (editing ? post.section : ctx?.section || 'general') : null;
+  const academic = section === 'academic';
   const canPin = state.me.role === 'admin' || (kind === 'news' && state.me.role === 'editor');
-  const m = openModal({ title: editing ? 'Edit post' : k.newLabel, wide: true });
-  const catField = kind === 'news'
+  const m = openModal({ title: editing ? 'Edit post' : section === 'academic' ? 'Add academic material' : section === 'personal' ? 'Add private note' : k.newLabel, wide: true });
+  const catField = academic
+    ? `<label class="field"><span>Subject</span><select name="subjectId" ${editing ? 'disabled' : ''}></select></label>
+       <label class="field"><span>Category</span><select name="acat" ${editing ? 'disabled' : ''}>${Object.entries(ACAT_LABEL).map(([v, l]) => `<option value="${v}" ${(post?.acat || ctx?.acat) === v ? 'selected' : ''}>${l}</option>`).join('')}</select></label>`
+    : kind === 'news'
     ? `<label class="field"><span>Category</span><select name="category">${Object.keys(NEWS_CATS).map((c) => `<option ${post?.category === c ? 'selected' : ''}>${c}</option>`).join('')}</select></label>`
     : `<label class="field"><span>${kind === 'note' ? 'Subject' : 'Topic'}</span><input name="category" maxlength="40" list="cat-list" placeholder="${kind === 'note' ? 'e.g. COA, DBMS, Maths-III' : 'e.g. Web Dev, DevOps, College life'}" value="${esc(post?.category || '')}"><datalist id="cat-list"></datalist></label>`;
-  m.body.innerHTML = `<form class="form composer-form">
+  const where = kind === 'note' && !editing ? `<div class="drive-line muted small">${section === 'personal' ? '🔒 <b>My Notes</b>: only you can see this. You can share it with chosen members later.' : section === 'academic' ? '📚 <b>Academic Materials</b>: visible to everyone; managed by admins and authorised members.' : '📂 <b>General Notes</b>: visible to everyone.'} <span class="drive-where"></span></div>` : '';
+  m.body.innerHTML = `${where}<form class="form composer-form">
     <label class="field"><span>Title</span><input name="title" maxlength="150" required value="${esc(post?.title || '')}" placeholder="${kind === 'news' ? 'e.g. TCS NQT 2027 registrations open' : kind === 'note' ? 'e.g. COA Module 3 — Pipelining notes' : 'Give it a catchy title'}"></label>
-    <div class="grid-2">${catField}
+    <div class="grid-2">${catField}${academic ? '</div><div class="grid-2">' : ''}
       <label class="field"><span>Tags</span><input name="tags" maxlength="200" placeholder="exam, gate, unit3" value="${esc(post?.tags?.join(', ') || '')}"></label></div>
     <label class="field"><span>${kind === 'note' ? 'Description (optional)' : kind === 'news' ? 'Details' : 'Write your blog'}</span>
       <div class="md-tools"><button type="button" data-w="**">B</button><button type="button" data-w="*"><i>I</i></button><button type="button" data-w="\`">&lt;/&gt;</button><button type="button" data-l="- ">• List</button><button type="button" data-l="# ">H</button></div>
@@ -263,7 +333,24 @@ export function openComposer(kind, { post = null, onSaved } = {}) {
   </form>`;
   const f = $('form', m.el);
   autosize(f.body, 420);
-  if (kind !== 'news') {
+  let drive = { enabled: false, connected: false };
+  if (kind === 'note' && !editing) {
+    api('/api/drive').then((d) => {
+      drive = d;
+      const w = $('.drive-where', m.el);
+      if (!w || !d.enabled) return;
+      w.innerHTML = d.connected ? '<br>☁️ Files are saved in <b>your Google Drive</b> (Chat Hub folder).' : '<br>☁️ Files are saved in <b>your own Google Drive</b>. You\'ll be asked to connect it when you publish.';
+    }).catch(() => {});
+  }
+  if (academic) {
+    api('/api/subjects').then((d) => {
+      const sel = f.subjectId;
+      sel.innerHTML = d.subjects.length ? d.subjects.map((x) => `<option value="${x.id}">${esc(x.name)}</option>`).join('') : '<option value="">No subjects yet: add one first</option>';
+      const want = post?.subject?.id || ctx?.subjectId;
+      if (want) sel.value = String(want);
+    }).catch(() => {});
+  }
+  if (kind !== 'news' && !academic) {
     api(`/api/posts?kind=${kind}`).then((d) => { $('#cat-list', m.el).innerHTML = d.categories.map((c) => `<option value="${esc(c)}">`).join(''); }).catch(() => {});
   }
   $('.md-tools', m.el).onclick = (e) => {
@@ -285,10 +372,12 @@ export function openComposer(kind, { post = null, onSaved } = {}) {
   if (!editing) {
     const dz = $('.dropzone', m.el);
     const input = $('input[type=file]', m.el);
-    input.onchange = () => { files = [...files, ...input.files].slice(0, 10); input.value = ''; showPicked(); };
+    // Every picked file gets an id that stays the same on retries, so Drive never gets duplicates.
+    const tag = (list) => [...list].map((fl) => { fl.nnKey = fl.nnKey || (crypto.randomUUID?.() || `${Date.now()}-${Math.random().toString(36).slice(2)}`); return fl; });
+    input.onchange = () => { files = [...files, ...tag(input.files)].slice(0, 10); input.value = ''; showPicked(); };
     dz.addEventListener('dragover', (e) => { e.preventDefault(); dz.classList.add('over'); });
     dz.addEventListener('dragleave', () => dz.classList.remove('over'));
-    dz.addEventListener('drop', (e) => { e.preventDefault(); dz.classList.remove('over'); files = [...files, ...e.dataTransfer.files].slice(0, 10); showPicked(); });
+    dz.addEventListener('drop', (e) => { e.preventDefault(); dz.classList.remove('over'); files = [...files, ...tag(e.dataTransfer.files)].slice(0, 10); showPicked(); });
     picked.onclick = (e) => { const b = e.target.closest('[data-rm]'); if (b) { files.splice(Number(b.dataset.rm), 1); showPicked(); } };
   }
   $('[data-cancel]', m.el).onclick = () => m.close();
@@ -296,10 +385,16 @@ export function openComposer(kind, { post = null, onSaved } = {}) {
     e.preventDefault();
     const btn = $('button[type=submit]', f);
     btn.disabled = true;
+    // First upload: ask for Google Drive before sending anything (the picked files stay in this form).
+    if (kind === 'note' && !editing && drive.enabled && !drive.connected) {
+      if (!(await connectDrive())) { btn.disabled = false; return; }
+      drive.connected = true;
+    }
     try {
       let saved;
       if (editing) {
-        const body = { title: f.title.value, body: f.body.value, category: f.category.value, tags: f.tags.value };
+        const body = { title: f.title.value, body: f.body.value, tags: f.tags.value };
+        if (f.category) body.category = f.category.value;
         if (f.link) body.link = f.link.value;
         if (f.deadline) body.deadline = f.deadline.value;
         saved = (await api(`/api/posts/${post.id}`, { method: 'PATCH', body })).post;
@@ -308,11 +403,26 @@ export function openComposer(kind, { post = null, onSaved } = {}) {
         const fd = new FormData();
         fd.append('kind', kind);
         for (const name of ['title', 'body', 'category', 'tags', 'link', 'deadline']) if (f[name]) fd.append(name, f[name].value);
+        if (kind === 'note') {
+          fd.append('section', section);
+          if (academic) { fd.append('subjectId', f.subjectId.value); fd.append('acat', f.acat.value); }
+          fd.append('keys', JSON.stringify(files.map((fl) => fl.nnKey || '')));
+        }
         if (f.pinned?.checked) fd.append('pinned', '1');
         for (const fl of files) fd.append('files', fl);
         const bar = $('.progress', m.el);
         if (files.length) bar.hidden = false;
-        saved = (await upload('/api/posts', fd, (p) => { $('i', bar).style.width = `${Math.round(p * 100)}%`; })).post;
+        const send = () => upload('/api/posts', fd, (p, phase) => {
+          $('i', bar).style.width = `${Math.round(p * 100)}%`;
+          if (phase === 'sent' && kind === 'note' && drive.enabled) { bar.dataset.label = 'Saving to Google Drive…'; btn.textContent = 'Saving to Drive…'; }
+        });
+        try { saved = (await send()).post; } catch (err) {
+          // Drive connection missing / expired: reconnect, then resume the same upload automatically.
+          if (err.status === 409 && ['not_connected', 'reconnect'].includes(err.data?.drive)) {
+            if (!(await connectDrive({ reason: err.message }))) throw err;
+            saved = (await send()).post;
+          } else throw err;
+        } finally { delete bar.dataset.label; btn.textContent = 'Publish'; }
       }
       toast(editing ? 'Saved' : 'Published 🎉');
       m.close();

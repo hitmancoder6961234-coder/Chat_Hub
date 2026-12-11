@@ -144,5 +144,75 @@ export function openDb(dataDir) {
   if (!ucols.has('bot')) db.exec('ALTER TABLE users ADD COLUMN bot INTEGER NOT NULL DEFAULT 0');     // the Nexus Bot account
   const mcols = new Set(db.prepare('PRAGMA table_info(messages)').all().map((c) => c.name));
   if (!mcols.has('visible_to')) db.exec('ALTER TABLE messages ADD COLUMN visible_to TEXT');          // NULL all | 'staff' | 'u:<id>'
+
+  // ---- 1.6: Notes sections, subjects, Academic Materials, Google Drive storage (additive only).
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS subjects (
+      id          INTEGER PRIMARY KEY AUTOINCREMENT,
+      name        TEXT NOT NULL,
+      created_by  INTEGER REFERENCES users(id) ON DELETE SET NULL,
+      created_at  INTEGER NOT NULL,
+      updated_at  INTEGER NOT NULL,
+      status      TEXT NOT NULL DEFAULT 'active'      -- active | archived
+    );
+    CREATE UNIQUE INDEX IF NOT EXISTS subjects_name ON subjects(name COLLATE NOCASE);
+
+    -- Extra authorities on top of the existing roles: subjects | materials_add | materials_edit | materials_delete
+    CREATE TABLE IF NOT EXISTS user_perms (
+      user_id     INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      perm        TEXT NOT NULL,
+      granted_by  INTEGER REFERENCES users(id) ON DELETE SET NULL,
+      granted_at  INTEGER NOT NULL,
+      PRIMARY KEY (user_id, perm)
+    );
+
+    -- One Google Drive connection per member. The refresh token is encrypted (AES-256-GCM).
+    CREATE TABLE IF NOT EXISTS drive_accounts (
+      user_id      INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+      google_sub   TEXT NOT NULL,
+      email        TEXT NOT NULL DEFAULT '',
+      refresh_enc  TEXT,                                -- NULL after disconnect / revocation
+      folders      TEXT NOT NULL DEFAULT '{}',          -- {"root","personal","shared","academic"} Drive folder ids
+      status       TEXT NOT NULL DEFAULT 'ok',          -- ok | revoked | disconnected | error
+      last_ok_at   INTEGER,
+      last_error   TEXT NOT NULL DEFAULT '',
+      created_at   INTEGER NOT NULL,
+      updated_at   INTEGER NOT NULL
+    );
+
+    -- Personal (My Notes) posts shared with specific members. Read-only.
+    CREATE TABLE IF NOT EXISTS note_shares (
+      post_id      INTEGER NOT NULL REFERENCES posts(id) ON DELETE CASCADE,
+      owner_id     INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      recipient_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      level        TEXT NOT NULL DEFAULT 'read',
+      status       TEXT NOT NULL DEFAULT 'active',      -- active | revoked
+      granted_at   INTEGER NOT NULL,
+      revoked_at   INTEGER,
+      PRIMARY KEY (post_id, recipient_id)
+    );
+
+    CREATE TABLE IF NOT EXISTS security_log (
+      id       INTEGER PRIMARY KEY AUTOINCREMENT,
+      at       INTEGER NOT NULL,
+      user_id  INTEGER,
+      event    TEXT NOT NULL,
+      detail   TEXT NOT NULL DEFAULT ''
+    );
+  `);
+  const pcols = new Set(db.prepare('PRAGMA table_info(posts)').all().map((c) => c.name));
+  // Existing notes become General Notes automatically (the column default), nothing is moved or deleted.
+  if (!pcols.has('section')) db.exec("ALTER TABLE posts ADD COLUMN section TEXT NOT NULL DEFAULT 'general'");   // general | academic | personal
+  if (!pcols.has('subject_id')) db.exec('ALTER TABLE posts ADD COLUMN subject_id INTEGER REFERENCES subjects(id) ON DELETE SET NULL');
+  if (!pcols.has('acat')) db.exec("ALTER TABLE posts ADD COLUMN acat TEXT NOT NULL DEFAULT ''");                // notes | practical | assignment
+  db.exec('CREATE INDEX IF NOT EXISTS posts_section ON posts(kind, section, subject_id, acat)');
+  const fcols = new Set(db.prepare('PRAGMA table_info(files)').all().map((c) => c.name));
+  if (!fcols.has('storage')) db.exec("ALTER TABLE files ADD COLUMN storage TEXT NOT NULL DEFAULT 'local'");   // local | drive
+  if (!fcols.has('drive_id')) db.exec('ALTER TABLE files ADD COLUMN drive_id TEXT');
+  if (!fcols.has('drive_folder')) db.exec('ALTER TABLE files ADD COLUMN drive_folder TEXT');
+  if (!fcols.has('google_sub')) db.exec('ALTER TABLE files ADD COLUMN google_sub TEXT');
+  if (!fcols.has('status')) db.exec("ALTER TABLE files ADD COLUMN status TEXT NOT NULL DEFAULT 'ready'");      // uploading | ready | failed | missing
+  if (!fcols.has('upload_key')) db.exec('ALTER TABLE files ADD COLUMN upload_key TEXT');
+  db.exec('CREATE INDEX IF NOT EXISTS files_upload_key ON files(owner_id, upload_key)');
   return db;
 }

@@ -1,5 +1,6 @@
 // Settings, Telegram-style but only what is needed.
 import { api, upload } from './api.js';
+import { driveSettingsHTML, bindDriveSettings, manageAuthorities, showDriveHealth } from './drive.js';
 import { state, prefs, savePrefs, setMe } from './store.js';
 import { $, $$, esc, icon, avatar, roleBadge, toast, errToast, openModal, confirmBox, debounce, timeAgo, fmtSize, lastSeenText } from './ui.js';
 import { SECTIONS, openWallpaperPicker, setThumb, autoOn } from './wallpaper.js';
@@ -62,6 +63,8 @@ export function renderSettings(el) {
       <label class="set-row static">${icon('bell')}<span>Pop-up notifications <small>New group & private messages while the app is open in the background.</small></span><input type="checkbox" class="switch" data-a-toggle="notify" ${p.notify && 'Notification' in window && Notification.permission === 'granted' ? 'checked' : ''}></label>
     </section>
 
+    ${driveSettingsHTML()}
+
     <section class="card set-group"><h4>Data & storage</h4>
       <div class="set-row static">${icon('data')}<span>Storage on this device</span><em class="storage-used">…</em></div>
       <button class="set-row" data-a="clear-cache">${icon('trash')}<span>Clear saved wallpapers & cache</span></button>
@@ -71,7 +74,9 @@ export function renderSettings(el) {
       <button class="set-row" data-a="install">${icon('install')}<span>${standalone ? 'App installed ✓' : 'Install NoteNexus app'}</span><em>${standalone ? '' : 'Android · iPhone · Windows · Mac'}</em></button>
       ${me.role === 'admin' ? `<button class="set-row" data-a="members">${icon('crown')}<span>Members & roles</span><em>admin</em></button>
       <button class="set-row demo-row" data-a="demo" hidden>${icon('trash')}<span>Remove example content <small>Deletes the demo members and every example blog, note, news post and group message.</small></span><em class="demo-n"></em></button>` : ''}
-      <div class="set-row static">${icon('notes')}<span>NoteNexus 1.5 <small>Your role: ${me.role === 'admin' ? 'Admin' : me.role === 'editor' ? 'News editor' : 'Member'}</small></span></div>
+      ${me.notesAdmin ? `<button class="set-row" data-a="authorities">${icon('notes')}<span>Notes authorities <small>Who may manage subjects and academic materials.</small></span><em>owner/admin</em></button>
+      <button class="set-row" data-a="drive-health">${icon('data')}<span>Google Drive health & security log</span><em>owner/admin</em></button>` : ''}
+      <div class="set-row static">${icon('notes')}<span>NoteNexus 1.6 <small>Your role: ${me.role === 'admin' ? 'Admin' : me.role === 'editor' ? 'News editor' : 'Member'}</small></span></div>
     </section>
 
     <button class="btn danger block logout" data-a="logout">${icon('logout', 18)} Log out</button>
@@ -93,6 +98,12 @@ export function renderSettings(el) {
   if (!me.google) api('/api/auth/options').then((o) => { const a = $('.g-connect', el); if (a && o.google) a.hidden = false; else if (a) $('.g-row small', el).textContent = 'Google sign-in is not set up on this site yet (the admin adds a Google Client ID on the server).'; }).catch(() => {});
   if (me.role === 'admin') {
     api('/api/admin/demo').then((r) => { const row = $('.demo-row', el); if (row && r.users) { row.hidden = false; $('.demo-n', el).textContent = `${r.users} demo members`; } }).catch(() => {});
+  }
+  bindDriveSettings(el);
+  const dq = new URLSearchParams(location.hash.split('?')[1] || '').get('drive');
+  if (dq) {
+    toast(dq === 'ok' ? 'Google Drive connected ✓' : 'Google Drive was not connected.', dq === 'ok' ? 'info' : 'error');
+    history.replaceState(null, '', '/#/settings');
   }
   if (navigator.storage?.estimate) {
     navigator.storage.estimate().then((e) => { $('.storage-used', el).textContent = fmtSize(e.usage || 0); }).catch(() => {});
@@ -151,6 +162,8 @@ export function renderSettings(el) {
       palette: async () => (await import('./palette.js')).showShortcuts(),
       'copy-link': async () => { const { copyText } = await import('./ui.js'); copyText(`${location.origin}/#/@${me.username}`); },
       members: showMembers,
+      authorities: manageAuthorities,
+      'drive-health': showDriveHealth,
       logout: async () => {
         if (!(await confirmBox('Log out on this device? You will need your username and password to come back.', { okText: 'Log out', danger: true }))) return;
         await api('/api/auth/logout', { method: 'POST' }).catch(() => {});

@@ -1002,3 +1002,41 @@ html, body { max-width: 100%; overflow-x: hidden; }
 .wpp-auto .switch { flex: none; margin-top: 2px; }
 .nav-item .nav-hint { margin-left: auto; font-size: 10.5px; color: var(--muted); }
 .wp-sec-thumb.none::after { content: "Built-in"; }
+
+/* ---------- 1.6 Notes sections, Academic Materials, Google Drive */
+.notes-nav { display: flex; flex-direction: column; gap: 8px; margin-top: 10px; }
+.notes-nav .seg { align-self: flex-start; max-width: 100%; overflow-x: auto; scrollbar-width: none; }
+.notes-nav .seg button { white-space: nowrap; }
+.acad-nav { display: flex; flex-direction: column; gap: 8px; }
+.subj-chips small { opacity: .65; margin-left: 2px; }
+.chip.add-chip { border-style: dashed; display: inline-flex; align-items: center; gap: 4px; }
+.sec-hint { margin: 0; text-shadow: 0 1px 3px rgba(0,0,0,.85); }
+.cat.acad { --c: #60a5fa; }
+.cat.priv { --c: #f59e0b; }
+.drive-tag { color: var(--accent); white-space: nowrap; }
+.drive-warn { color: #f59e0b; display: block; }
+.drive-line { padding: 10px 12px; margin-bottom: 10px; border-radius: 12px; background: var(--input); line-height: 1.5; }
+.drive-ask { display: flex; flex-direction: column; gap: 10px; }
+.drive-ask-ic { font-size: 40px; text-align: center; }
+.drive-ask p { margin: 0; }
+.drive-ask ul { margin: 0; padding-left: 18px; display: grid; gap: 4px; }
+.progress[data-label] { height: auto; overflow: visible; background: none; }
+.progress[data-label] i { height: 5px; border-radius: 9px; width: 100% !important; animation: nn-pulse 1.2s ease-in-out infinite; }
+.progress[data-label]::after { content: attr(data-label); display: block; font-size: .8em; color: var(--muted); margin-top: 6px; }
+@keyframes nn-pulse { 50% { opacity: .35; } }
+.subj-list { display: grid; gap: 8px; margin-top: 10px; }
+.subj-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; padding: 10px 12px; border-radius: 12px; background: var(--input); }
+.subj-row > span { display: flex; flex-direction: column; min-width: 0; }
+.subj-row.archived { opacity: .6; }
+.subj-acts { display: flex; gap: 6px; flex-wrap: wrap; }
+.danger-text { color: #f87171; }
+.subj-add .row, .share-add .row { display: flex; gap: 8px; }
+.subj-add input, .share-add input { flex: 1; min-width: 0; }
+.perm-legend { display: grid; gap: 2px; font-size: .82em; color: var(--muted); margin-bottom: 8px; }
+.perm-search { width: 100%; margin-bottom: 8px; }
+.perm-boxes { display: flex; gap: 10px; flex-wrap: wrap; font-size: .85em; }
+.perm-boxes label { display: inline-flex; align-items: center; gap: 4px; text-transform: capitalize; }
+.perm-list .user-row { flex-wrap: wrap; }
+.sec-log { display: grid; gap: 4px; font-size: .82em; max-height: 50vh; overflow: auto; }
+.sec-log code { opacity: .7; }
+.set-row.danger-row span { color: #f87171; }

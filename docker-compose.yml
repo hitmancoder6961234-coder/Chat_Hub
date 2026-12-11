@@ -20,6 +20,7 @@ services:
       # "Continue with Google" (optional): paste the OAuth client values ON THE SERVER ONLY. Never commit them.
       GOOGLE_CLIENT_ID: ""
       GOOGLE_CLIENT_SECRET: ""
+      TOKEN_ENC_KEY: ""             # 32+ random chars; encrypts Google Drive tokens. Empty = notes stay on server storage
       SEED_DEMO: "1"                # example blogs/notes/news/group chat on first start (removable by admin); "0" = off
       NODE_OPTIONS: --max-old-space-size=256
     volumes:
