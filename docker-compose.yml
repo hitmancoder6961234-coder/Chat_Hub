@@ -16,6 +16,11 @@ services:
       MAX_UPLOAD_MB: "50"           # largest single upload
       COOKIE_SECURE: "1"            # site is served over https only (Traefik / Cloudflare)
       TZ: Asia/Kolkata
+      PUBLIC_URL: https://chat-hub.opscloud.eu.cc   # public address (used for the Google sign-in return link)
+      # "Continue with Google" (optional): paste the OAuth client values ON THE SERVER ONLY. Never commit them.
+      GOOGLE_CLIENT_ID: ""
+      GOOGLE_CLIENT_SECRET: ""
+      SEED_DEMO: "1"                # example blogs/notes/news/group chat on first start (removable by admin); "0" = off
       NODE_OPTIONS: --max-old-space-size=256
     volumes:
       - ./data:/app/data            # folder mount: database + uploaded files

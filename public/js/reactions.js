@@ -2,7 +2,7 @@
 import { api } from './api.js';
 import { $, esc, html, icon, errToast } from './ui.js';
 
-export const EMOJIS = ['👍', '❤️', '🔥', '😂', '😮', '😢', '🎮', '💯', '🧠', '🚀'];
+export const EMOJIS = ['👍', '❤️', '🔥', '😂', '😮', '😢', '💻', '💯', '🧠', '🚀'];
 
 export function reactsHTML(type, id, list = [], { add = true } = {}) {
   const chips = list.map((r) => `<button class="react ${r.mine ? 'mine' : ''}" data-emoji="${esc(r.emoji)}" title="${r.mine ? 'Remove your reaction' : 'React'}">${esc(r.emoji)}<b>${r.count}</b></button>`).join('');

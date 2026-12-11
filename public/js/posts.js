@@ -241,7 +241,7 @@ export function openComposer(kind, { post = null, onSaved } = {}) {
   const m = openModal({ title: editing ? 'Edit post' : k.newLabel, wide: true });
   const catField = kind === 'news'
     ? `<label class="field"><span>Category</span><select name="category">${Object.keys(NEWS_CATS).map((c) => `<option ${post?.category === c ? 'selected' : ''}>${c}</option>`).join('')}</select></label>`
-    : `<label class="field"><span>${kind === 'note' ? 'Subject' : 'Topic'}</span><input name="category" maxlength="40" list="cat-list" placeholder="${kind === 'note' ? 'e.g. COA, DBMS, Maths-III' : 'e.g. Web Dev, Gaming, College life'}" value="${esc(post?.category || '')}"><datalist id="cat-list"></datalist></label>`;
+    : `<label class="field"><span>${kind === 'note' ? 'Subject' : 'Topic'}</span><input name="category" maxlength="40" list="cat-list" placeholder="${kind === 'note' ? 'e.g. COA, DBMS, Maths-III' : 'e.g. Web Dev, DevOps, College life'}" value="${esc(post?.category || '')}"><datalist id="cat-list"></datalist></label>`;
   m.body.innerHTML = `<form class="form composer-form">
     <label class="field"><span>Title</span><input name="title" maxlength="150" required value="${esc(post?.title || '')}" placeholder="${kind === 'news' ? 'e.g. TCS NQT 2027 registrations open' : kind === 'note' ? 'e.g. COA Module 3 — Pipelining notes' : 'Give it a catchy title'}"></label>
     <div class="grid-2">${catField}
@@ -343,7 +343,7 @@ export function renderPost(el, id) {
     try {
       post = (await api(`/api/posts/${id}`)).post;
       draw();
-    } catch (e) { page.innerHTML = `<div class="empty card">${esc(e.message)}<br><a href="#/blogs">Back</a></div>`; }
+    } catch (e) { page.innerHTML = `<div class="empty card">${esc(e.message)}<br><a href="#/notes">Back</a></div>`; }
   }
   function commentHTML(c, { top = false } = {}) {
     return `<div class="comment ${c.parentId && !top ? 'reply' : ''} ${c.pinned ? 'is-pinned' : ''}" data-cid="${c.id}">

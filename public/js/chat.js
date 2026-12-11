@@ -80,7 +80,7 @@ function mountChat(host, chatId, { onBack, onActivity } = {}) {
     const title = $('.ch-title b', root);
     const sub = $('.ch-title small', root);
     if (isGroup) {
-      av.innerHTML = '<span class="av group-av" style="--s:42px">🎮</span>';
+      av.innerHTML = '<span class="av group-av" style="--s:42px">🛰️</span>';
       title.textContent = 'The Lobby';
       if (st.typing.length) sub.innerHTML = typingText();
       else if (st.membersText) sub.textContent = st.membersText;
@@ -122,7 +122,7 @@ function mountChat(host, chatId, { onBack, onActivity } = {}) {
       ${showAuthor ? `<div class="m-av">${last ? `<a href="#/u/${esc(m.author.username)}">${avatar(m.author, 34)}</a>` : ''}</div>` : ''}
       <div class="m-col">
         <div class="bubble ${onlyEmoji ? 'emoji-only' : ''} ${imgs.length && !m.body && !others.length ? 'media-only' : ''}">
-          ${showAuthor && first ? `<a class="m-name" href="#/u/${esc(m.author.username)}" style="--h:${hue(m.author.seed)}">${esc(m.author.displayName)}</a>${roleBadge(m.author)}` : ''}
+          ${showAuthor && first ? `<a class="m-name" href="#/u/${esc(m.author.username)}" style="--h:${hue(m.author.seed)}">${esc(m.author.displayName)}</a><span class="m-user">@${esc(m.author.username)}</span>${roleBadge(m.author)}` : ''}
           ${m.replyTo ? `<button class="m-reply" data-jump="${m.replyTo.id}"><b>${esc(m.replyTo.author)}</b><span>${esc(plain(m.replyTo.body) || '📎 Attachment')}</span></button>` : ''}
           ${imgs.length ? `<div class="m-imgs n${Math.min(imgs.length, 4)}">${imgs.map((f, i) => `<button class="m-img" data-img="${i}"><img src="${esc(f.url)}" alt="${esc(f.name)}" loading="lazy" decoding="async"></button>`).join('')}</div>` : ''}
           ${others.map((f) => `<a class="m-file" href="${esc(f.url)}${f.kind === 'pdf' ? '' : '?download'}" ${f.kind === 'pdf' ? 'target="_blank" rel="noopener"' : 'download'}>
@@ -138,7 +138,7 @@ function mountChat(host, chatId, { onBack, onActivity } = {}) {
   function render({ keepBottom = nearBottom(), anchorOld = null } = {}) {
     if (!st.order.length) {
       list.innerHTML = `<div class="chat-empty glass">${isSaved ? '🔖 Save notes, links and files here. Only you can see them.'
-        : isGroup ? '🎮 Welcome to The Lobby! Say hi to everyone.' : '👋 Say hi! Messages here are private between you two.'}</div>`;
+        : isGroup ? '🛰️ Welcome to The Lobby! Say hi to everyone.' : '👋 Say hi! Messages here are private between you two.'}</div>`;
       return;
     }
     let out = '';

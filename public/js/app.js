@@ -10,15 +10,16 @@ import { localUnread } from './secret.js';
 import { renderGroup, renderPrivate } from './chat.js';
 import { renderSearch } from './search.js';
 import { renderSettings, installApp } from './settings.js';
-import { applyWallpaper } from './wallpaper.js';
+import { applyWallpaper, openWallpaperPicker, getSection } from './wallpaper.js';
 
 const root = document.getElementById('root');
 const NAV = [
-  { key: 'blogs', label: 'Blogs', icon: 'blogs' },
+  // Order = priority for a college site: study material first, then announcements, then the rest.
   { key: 'notes', label: 'Notes', icon: 'notes' },
+  { key: 'news', label: 'News', icon: 'news' },
+  { key: 'blogs', label: 'Blogs', icon: 'blogs' },
   { key: 'group', label: 'Group', icon: 'group' },
   { key: 'private', label: 'Private', icon: 'private' },
-  { key: 'news', label: 'News', icon: 'news' },
 ];
 const BADGE_KIND = { blogs: 'blog', notes: 'note', news: 'news' };
 
@@ -39,13 +40,14 @@ function shell() {
   const me = state.me;
   root.innerHTML = `<div class="app">
     <aside class="sidebar glass">
-      <a class="brand" href="#/blogs"><span class="logo"></span><span>Note<b>Nexus</b></span></a>
+      <a class="brand" href="#/notes"><span class="logo"></span><span>Note<b>Nexus</b></span></a>
       <nav class="side-nav">
         ${NAV.map((n) => `<a class="nav-item" data-nav="${n.key}" href="#/${n.key}">${icon(n.icon)}<span>${n.label}</span><i class="nb"></i></a>`).join('')}
         <div class="nav-sep"></div>
         <a class="nav-item" data-nav="search" href="#/search">${icon('search')}<span>Search</span></a>
         <a class="nav-item" data-nav="saved" href="#/saved">${icon('saved')}<span>Saved</span></a>
         <a class="nav-item" data-nav="stats" href="#/stats">${icon('chart')}<span>Stats</span></a>
+        <button class="nav-item wp-open">${icon('wallpaper')}<span>Wallpaper</span><small class="nav-hint">this section</small></button>
         <button class="nav-item pal-open">${icon('command')}<span>Commands</span><kbd>Ctrl K</kbd></button>
         <a class="nav-item" data-nav="settings" href="#/settings">${icon('settings')}<span>Settings</span></a>
       </nav>
@@ -54,10 +56,11 @@ function shell() {
       <a class="side-me" href="#/settings"><span class="side-av">${avatar(me, 38)}</span><span><b class="me-name">${esc(me.displayName)}</b><small class="me-user">@${esc(me.username)}</small></span></a>
     </aside>
     <header class="topbar glass">
-      <a class="brand" href="#/blogs"><span class="logo"></span><span>Note<b>Nexus</b></span></a>
+      <a class="brand" href="#/notes"><span class="logo"></span><span>Note<b>Nexus</b></span></a>
       <div class="tb-actions">
         <button class="icon-btn tb-install" hidden title="Install app">${icon('install')}</button>
         <span class="hud tb-hud tech-only"><i class="hud-dot"></i><span class="hud-txt"></span></span>
+        <button class="icon-btn wp-open" aria-label="Wallpaper for this section" title="Wallpaper">${icon('wallpaper')}</button>
         <button class="icon-btn pal-open" aria-label="Commands">${icon('command')}</button>
         <a class="icon-btn" href="#/search" aria-label="Search">${icon('search')}</a>
         <a class="tb-me" href="#/settings" aria-label="Settings"><span class="side-av">${avatar(me, 34)}</span></a>
@@ -74,6 +77,7 @@ function shell() {
     $('.tb-install').hidden = !can;
   };
   $$('.pal-open').forEach((b) => { b.onclick = () => openPalette(); });
+  $$('.wp-open').forEach((b) => { b.onclick = () => openWallpaperPicker(getSection()); });
   $('.install-card').onclick = installApp;
   $('.tb-install').onclick = installApp;
   window.addEventListener('nn:install', inst);
@@ -92,11 +96,11 @@ let currentKey = '';
 function route() {
   closeMenu();
   if (!state.me || !document.getElementById('view')) return; // still on the login screen
-  const hash = location.hash || '#/blogs';
+  const hash = location.hash || '#/notes';
   const [pathPart, query = ''] = hash.slice(2).split('?');
   const parts = pathPart.split('/').map(decodeURIComponent);
   const qs = new URLSearchParams(query);
-  const page = parts[0] || 'blogs';
+  const page = parts[0] || 'notes';
   const key = `${page}/${parts[1] || ''}`;
   currentKey = key;
   if (typeof cleanup === 'function') cleanup();
@@ -135,7 +139,7 @@ function route() {
     default:
       // t.me-style links: #/@username opens a private chat with that person.
       if (page.startsWith('@') && page.length > 1) { openByUsername(page.slice(1)); return; }
-      location.hash = '#/blogs'; return;
+      location.hash = '#/notes'; return;
   }
   document.title = `${title} · NoteNexus`;
   $$('[data-nav]').forEach((a) => a.classList.toggle('on', a.dataset.nav === nav));
@@ -251,7 +255,7 @@ function notify(p) {
       note.onclick = () => { window.focus(); location.hash = n.chat === 'group' ? '#/group' : '#/private'; };
     }
   } else if (!inThatChat) {
-    toast(`${n.chat === 'group' ? '🎮' : '💬'} ${n.author}: ${n.body || '📎 Attachment'}`);
+    toast(`${n.chat === 'group' ? '🛰️' : '💬'} ${n.author}: ${n.body || '📎 Attachment'}`);
   }
   if (prefs().sound && !inThatChat) blip();
   else if (prefs().sound && document.hidden) blip();
@@ -314,5 +318,5 @@ function start() {
     return;
   }
   applyWallpaper('default');
-  renderAuth(root, (user) => { setMe(user); start(); toast(`Welcome, ${user.displayName}! 🎮`); });
+  renderAuth(root, (user) => { setMe(user); start(); toast(`Welcome, ${user.displayName}! 🚀`); });
 })();

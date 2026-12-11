@@ -2,9 +2,10 @@
 import { api, upload } from './api.js';
 import { state, prefs, savePrefs, setMe } from './store.js';
 import { $, $$, esc, icon, avatar, roleBadge, toast, errToast, openModal, confirmBox, debounce, timeAgo, fmtSize, lastSeenText } from './ui.js';
-import { SECTIONS, openWallpaperPicker, setThumb } from './wallpaper.js';
+import { SECTIONS, openWallpaperPicker, setThumb, autoOn } from './wallpaper.js';
 import { showRecovery } from './auth.js';
 
+const G_LOGO = '<svg class="g-logo" viewBox="0 0 48 48" width="20" height="20" aria-hidden="true"><path fill="#FFC107" d="M43.6 20.5H42V20H24v8h11.3C33.7 32.7 29.2 36 24 36c-6.6 0-12-5.4-12-12s5.4-12 12-12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 12.9 4 4 12.9 4 24s8.9 20 20 20 20-8.9 20-20c0-1.3-.1-2.4-.4-3.5z"/><path fill="#FF3D00" d="M6.3 14.7l6.6 4.8C14.7 15.1 19 12 24 12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 16.3 4 9.7 8.3 6.3 14.7z"/><path fill="#4CAF50" d="M24 44c5.2 0 9.9-2 13.4-5.2l-6.2-5.2C29.2 35.1 26.7 36 24 36c-5.2 0-9.6-3.3-11.3-8l-6.5 5C9.5 39.6 16.2 44 24 44z"/><path fill="#1976D2" d="M43.6 20.5H42V20H24v8h11.3c-.8 2.2-2.2 4.2-4.1 5.6l6.2 5.2C37 39.2 44 34 44 24c0-1.3-.1-2.4-.4-3.5z"/></svg>';
 const ACCENTS = ['#8b5cf6', '#3b82f6', '#06b6d4', '#10b981', '#84cc16', '#f59e0b', '#f43f5e', '#ec4899'];
 
 export function renderSettings(el) {
@@ -21,7 +22,7 @@ export function renderSettings(el) {
 
     <section class="card set-group"><h4>Account</h4>
       <button class="set-row" data-a="profile">${icon('user')}<span>Name, username & bio</span><em>@${esc(me.username)}</em></button>
-      <button class="set-row" data-a="identity">${icon('dice')}<span>Roll a new random identity</span><em>gamer tag</em></button>
+      <button class="set-row" data-a="identity">${icon('dice')}<span>Generate a new random identity</span><em>tech handle</em></button>
       ${me.avatar ? `<button class="set-row" data-a="rm-photo">${icon('trash')}<span>Remove profile photo</span></button>` : ''}
       <a class="set-row" href="#/u/${esc(me.username)}">${icon('open')}<span>View my public profile</span></a>
       <button class="set-row" data-a="copy-link">${icon('link')}<span>Copy my chat link</span><em>/#/@${esc(me.username)}</em></button>
@@ -30,7 +31,8 @@ export function renderSettings(el) {
     </section>
 
     <section class="card set-group"><h4>Chat settings</h4>
-      <div class="set-sub">${icon('wallpaper')}<span>Wallpapers <small>Each section can have its own. 4K–8K anime, photos, built-in art or your own image.</small></span></div>
+      <div class="set-sub">${icon('wallpaper')}<span>Wallpapers <small>Each section has its own. Auto mode gives every section a different 4K–8K anime picture, refreshed daily. Tap a section to choose, shuffle or edit (position, zoom, blur, dim).</small></span></div>
+      <label class="set-row static">${icon('image')}<span>Auto anime wallpapers <small>Off = built-in art until you choose one.</small></span><input type="checkbox" class="switch" data-pref-toggle="autoWp" ${autoOn() ? 'checked' : ''}></label>
       <div class="wp-sections">${SECTIONS.map((s) => `<button class="wp-sec" data-wp="${s.key}"><span class="wp-sec-thumb"></span><span>${esc(s.label)}</span></button>`).join('')}</div>
       <div class="set-row static">${icon('palette')}<span>Theme</span>
         <div class="seg" data-pref="theme">${[['dark', 'Dark'], ['light', 'Light'], ['amoled', 'AMOLED'], ['terminal', 'Terminal']].map(([v, l]) => `<button data-v="${v}" class="${p.theme === v ? 'on' : ''}">${l}</button>`).join('')}</div></div>
@@ -46,8 +48,10 @@ export function renderSettings(el) {
       <div class="set-row static">${icon('private')}<span>Who can message me</span>
         <div class="seg" data-me="dmPrivacy"><button data-v="everyone" class="${me.dmPrivacy === 'everyone' ? 'on' : ''}">Everyone</button><button data-v="nobody" class="${me.dmPrivacy === 'nobody' ? 'on' : ''}">Nobody</button></div></div>
       <label class="set-row static">${icon('shield')}<span>Show my last seen & online <small>If off, others see “last seen recently”.</small></span><input type="checkbox" class="switch" data-me-toggle="showSeen" ${me.showSeen ? 'checked' : ''}></label>
-      <button class="set-row" data-a="password">${icon('key')}<span>Change password</span></button>
-      <button class="set-row" data-a="recovery">${icon('shield')}<span>New recovery code</span><em>for password reset</em></button>
+      <button class="set-row" data-a="password">${icon('key')}<span>${me.hasPassword ? 'Change password' : 'Set a password'}</span>${me.hasPassword ? '' : '<em>optional, for logging in without Google</em>'}</button>
+      ${me.hasPassword ? `<button class="set-row" data-a="recovery">${icon('shield')}<span>New recovery code</span><em>for password reset</em></button>` : ''}
+      <div class="set-row static g-row">${G_LOGO}<span>Google account <small>${me.google ? 'Connected. You can log in with “Continue with Google”. Only an account number is stored, not your email.' : 'Connect it to log in with one tap. Your email is not stored.'}</small></span>
+        ${me.google ? `<button class="btn ghost sm" data-a="g-off">Disconnect</button>` : '<a class="btn ghost sm g-connect" href="/auth/google?mode=link" hidden>Connect</a>'}</div>
       <button class="set-row" data-a="sessions">${icon('devices')}<span>Devices</span><em>logged-in sessions</em></button>
       <div class="set-row static">${icon('lock')}<span>Secret chats <small>End-to-end encrypted (ECDH P-256 + AES-256-GCM). Nothing is stored on the server or this device — messages live only in the open tab, with optional self-destruct timers. Start one from anyone's profile, the 🔒 in a private chat, or Ctrl K → @username.</small></span></div>
     </section>
@@ -64,8 +68,9 @@ export function renderSettings(el) {
 
     <section class="card set-group"><h4>App</h4>
       <button class="set-row" data-a="install">${icon('install')}<span>${standalone ? 'App installed ✓' : 'Install NoteNexus app'}</span><em>${standalone ? '' : 'Android · iPhone · Windows · Mac'}</em></button>
-      ${me.role === 'admin' ? `<button class="set-row" data-a="members">${icon('crown')}<span>Members & roles</span><em>admin</em></button>` : ''}
-      <div class="set-row static">${icon('notes')}<span>NoteNexus 1.1 <small>Your role: ${me.role === 'admin' ? 'Admin' : me.role === 'editor' ? 'News editor' : 'Member'}</small></span></div>
+      ${me.role === 'admin' ? `<button class="set-row" data-a="members">${icon('crown')}<span>Members & roles</span><em>admin</em></button>
+      <button class="set-row demo-row" data-a="demo" hidden>${icon('trash')}<span>Remove example content <small>Deletes the demo members and every example blog, note, news post and group message.</small></span><em class="demo-n"></em></button>` : ''}
+      <div class="set-row static">${icon('notes')}<span>NoteNexus 1.2 <small>Your role: ${me.role === 'admin' ? 'Admin' : me.role === 'editor' ? 'News editor' : 'Member'}</small></span></div>
     </section>
 
     <button class="btn danger block logout" data-a="logout">${icon('logout', 18)} Log out</button>
@@ -74,7 +79,20 @@ export function renderSettings(el) {
   $$('.wp-sec', el).forEach((b) => setThumb($('.wp-sec-thumb', b), b.dataset.wp));
   const onPrefs = () => $$('.wp-sec', el).forEach((b) => setThumb($('.wp-sec-thumb', b), b.dataset.wp));
   window.addEventListener('nn:prefs', onPrefs);
+  window.addEventListener('nn:autowp', onPrefs);
 
+  // Back from Google (connect from Settings).
+  const gq = new URLSearchParams(location.hash.split('?')[1] || '').get('google');
+  if (gq) {
+    const msg = { linked: ['Google account connected ✓', 'info'], taken: ['That Google account is already used by another member.', 'error'], cancel: ['Google connection cancelled.', 'error'], failed: ['Google could not confirm it. Please try again.', 'error'] }[gq];
+    if (msg) toast(msg[0], msg[1]);
+    history.replaceState(null, '', '/#/settings');
+    if (gq === 'linked') api('/api/me').then((r) => { if (r.user) { setMe(r.user); renderSettings(el); } }).catch(() => {});
+  }
+  if (!me.google) api('/api/auth/options').then((o) => { const a = $('.g-connect', el); if (a && o.google) a.hidden = false; else if (a) $('.g-row small', el).textContent = 'Google sign-in is not set up on this site yet (the admin adds a Google Client ID on the server).'; }).catch(() => {});
+  if (me.role === 'admin') {
+    api('/api/admin/demo').then((r) => { const row = $('.demo-row', el); if (row && r.users) { row.hidden = false; $('.demo-n', el).textContent = `${r.users} demo members`; } }).catch(() => {});
+  }
   if (navigator.storage?.estimate) {
     navigator.storage.estimate().then((e) => { $('.storage-used', el).textContent = fmtSize(e.usage || 0); }).catch(() => {});
   }
@@ -112,6 +130,15 @@ export function renderSettings(el) {
       identity: () => rollIdentity(() => renderSettings(el)),
       'rm-photo': async () => { try { const r = await api('/api/me/avatar', { method: 'DELETE' }); setMe(r.user); renderSettings(el); } catch (err) { errToast(err); } },
       password: changePassword,
+      'g-off': async () => {
+        if (!state.me.hasPassword) { toast('Set a password first, otherwise you could not log in any more.', 'error'); return; }
+        if (!(await confirmBox('Disconnect your Google account? You will log in with your username and password.', { okText: 'Disconnect', danger: true }))) return;
+        try { const r = await api('/api/me/google', { method: 'DELETE' }); setMe(r.user); toast('Google disconnected'); renderSettings(el); } catch (err) { errToast(err); }
+      },
+      demo: async () => {
+        if (!(await confirmBox('Remove all example content? This deletes the demo members and everything they posted. Your own posts and messages stay.', { okText: 'Remove', danger: true }))) return;
+        try { const r = await api('/api/admin/demo', { method: 'DELETE' }); toast(`Removed ${r.removed} demo member${r.removed === 1 ? '' : 's'} and their content`); renderSettings(el); } catch (err) { errToast(err); }
+      },
       recovery: newRecovery,
       sessions: showSessions,
       'clear-cache': async () => {
@@ -149,7 +176,7 @@ export function renderSettings(el) {
   const fs = $('.fs-range', el);
   fs.oninput = () => { $('.fs-val', el).textContent = fs.value; savePrefs({ fontSize: Number(fs.value) }); };
 
-  return () => window.removeEventListener('nn:prefs', onPrefs);
+  return () => { window.removeEventListener('nn:prefs', onPrefs); window.removeEventListener('nn:autowp', onPrefs); };
 }
 
 async function patchMe(body) {
@@ -165,7 +192,7 @@ function editProfile(done) {
       <button type="button" class="icon-btn" data-roll title="Suggest">${icon('dice', 20)}</button></div>
       <small class="check">5–32 letters, numbers or _. People can find you by it. Use it to log in.</small></label>
     <div class="chips sugg"></div>
-    <label class="field"><span>Bio</span><textarea name="bio" maxlength="140" rows="2" placeholder="Gamer, coder, 3rd-year CSE…">${esc(me.bio)}</textarea></label>
+    <label class="field"><span>Bio</span><textarea name="bio" maxlength="140" rows="2" placeholder="Coder, 3rd-year CSE, Linux & networks…">${esc(me.bio)}</textarea></label>
     <div class="row-end"><button type="button" class="btn ghost" data-cancel>Cancel</button><button class="btn primary">Save</button></div></form>`;
   const f = $('form', m.el);
   const out = $('.check', m.el);
@@ -221,9 +248,10 @@ async function rollIdentity(done) {
 }
 
 function changePassword() {
-  const m = openModal({ title: 'Change password' });
+  const first = !state.me.hasPassword;
+  const m = openModal({ title: first ? 'Set a password' : 'Change password' });
   m.body.innerHTML = `<form class="form">
-    <label class="field"><span>Current password</span><input name="current" type="password" required autocomplete="current-password"></label>
+    ${first ? '<p class="muted small">Your account was made with Google. A password lets you also log in with your @username.</p>' : '<label class="field"><span>Current password</span><input name="current" type="password" required autocomplete="current-password"></label>'}
     <label class="field"><span>New password</span><input name="next" type="password" minlength="6" required autocomplete="new-password"></label>
     <label class="field"><span>Repeat new password</span><input name="next2" type="password" minlength="6" required autocomplete="new-password"></label>
     <p class="muted small">Other devices will be logged out.</p>
@@ -232,7 +260,13 @@ function changePassword() {
   f.onsubmit = async (e) => {
     e.preventDefault();
     if (f.next.value !== f.next2.value) { toast('New passwords do not match', 'error'); return; }
-    try { await api('/api/me/password', { method: 'POST', body: { current: f.current.value, next: f.next.value } }); toast('Password changed'); m.close(); } catch (err) { errToast(err); }
+    try {
+      await api('/api/me/password', { method: 'POST', body: { current: f.current?.value || '', next: f.next.value } });
+      toast(first ? 'Password set. You can now also log in with @' + state.me.username : 'Password changed');
+      if (first) setMe({ ...state.me, hasPassword: true });
+      m.close();
+      if (first) window.dispatchEvent(new HashChangeEvent('hashchange'));
+    } catch (err) { errToast(err); }
   };
 }
 

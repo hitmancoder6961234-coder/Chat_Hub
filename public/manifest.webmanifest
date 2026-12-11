@@ -3,7 +3,7 @@
   "short_name": "NoteNexus",
   "description": "Share notes, blogs and campus news with your crew. Group chat, private chats and 4K-8K anime wallpapers.",
   "id": "/",
-  "start_url": "/#/blogs",
+  "start_url": "/#/notes",
   "scope": "/",
   "display": "standalone",
   "display_override": ["standalone", "minimal-ui"],

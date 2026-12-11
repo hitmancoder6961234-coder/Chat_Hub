@@ -164,6 +164,20 @@ Keep the tunnel token secret. Don't commit it to git.
 
 ---
 
+## 3D. "Continue with Google" (optional)
+
+The site uses Google's standard sign-in redirect. It asks only for an account ID plus the name (offered as an optional suggestion). It never asks for the email and stores only the account ID.
+
+1. Open https://console.cloud.google.com, then create or pick a project.
+2. Go to **APIs & Services → OAuth consent screen**. Choose **External**, fill in the app name and support email, and keep the default scopes. Under **Audience**, publish the app (or add testers).
+3. Go to **APIs & Services → Credentials → Create credentials → OAuth client ID** and set:
+   - Application type: **Web application**
+   - Authorized redirect URI: `https://chat-hub.opscloud.eu.cc/auth/google/callback` (use your own domain if it differs)
+4. Copy the **Client ID** and **Client secret** into `~/chat-hub/docker-compose.yml` **on the server only** (`GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`), then run `docker compose up -d`.
+5. The login screen now shows **Continue with Google**. New Google users pick a display name and @username (both pre-filled and editable, changeable later in Settings). Existing members can connect Google in **Settings → Privacy & security**. Accounts made with Google can set a password later.
+
+Never commit the client secret. If it leaks, reset it in the Google console.
+
 ## 4. First run
 
 1. Open your https address and **create the first account**. It becomes the **admin**, so do this before sharing the link.

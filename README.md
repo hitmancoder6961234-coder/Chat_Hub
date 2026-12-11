@@ -16,6 +16,17 @@ A website and installable app for a college crew to share **notes, blogs and cam
 | **Nexus Stats** | Community dashboard: members online, posts, activity over 14 days, storage by file type, top tags and contributors, plus live system diagnostics. |
 | **Settings** | Profile, username, theme, accent colour, text size, wallpapers per section, privacy, password, devices, notifications, install app, and member roles (admin). |
 
+### New in 1.2
+
+- **Sections in priority order:** Notes → News → Blogs → Group → Private. The app opens on Notes.
+- **Automatic anime wallpapers:** every section gets its own 4K–8K anime picture (Notes: books, News: city, Blogs: sunset, Group: night sky, Private: rain), refreshed daily, in phone or desktop shape. The **Wallpaper** button (sidebar / top bar) opens the picker for the section you are in: *Edit current* (position, zoom, blur, dim), *New anime picture*, or turn auto off.
+- **Top 20 series:** the 20 most-favourited 4K–8K wallpapers for Demon Slayer, Attack on Titan, Hell's Paradise (Gabimaru) and One Piece.
+- **Pinterest:** paste a pin's image address (`i.pinimg.com`) in *My uploads*. No Pinterest account or ID needed.
+- **Continue with Google:** new users pick their display name + @username (pre-filled, editable; changeable later). Only the Google account ID is stored, never the email. Members can connect or disconnect Google in Settings. Accounts made with Google can add a password. Setup: DEPLOY.md, section 3D.
+- **Show password** (eye button) on every password box.
+- **Technical handles** instead of gamer tags; the group chat shows each sender's name **and @username**.
+- **Example content**, added once per database (also to an existing one, the first time 1.2 starts): 5 demo members, 4 blogs, 3 notes with files, 3 news posts, comments and a group conversation. Demo members cannot be logged into. Admins can remove all of it in Settings → *Remove example content*. Set `SEED_DEMO=0` to skip it.
+
 ### New in 1.1
 - **Pin a comment.** The post's author (or an admin) can pin one comment to the top of the discussion.
 - **Chat by username.** Search `@username` in Private, Search, or the command palette, then tap ✈ to message or 🔒 for a secret chat. Share links like `https://your-site/#/@YourName` that open a chat with you.
@@ -50,7 +61,7 @@ A website and installable app for a college crew to share **notes, blogs and cam
 - **Offline banner** and connection status.
 
 ### Identity, no real names
-- Signing up gives you a **random tech/gamer tag** such as `@xNullFalconx` or *Cosmic Hunter*. Roll the dice for more, or type your own.
+- Signing up gives you a **random technical handle** such as `@AsyncKernel_404` or *Quantum Socket*. Generate more, or type your own.
 - No email or phone number is needed. The username must be unique, and you can change it at any time in Settings, like Telegram.
 - **You log in once per device.** The session lasts a year and renews itself while you use it.
 - After sign-up you get a **recovery code**, the only way to reset a forgotten password. Keep it safe.
@@ -122,7 +133,9 @@ To publish a real **Android APK / Play Store** listing later, put your https URL
 server/server.js   API, auth, uploads, chats, search, stats, wallpaper proxy
 server/secret.js   memory-only relay for end-to-end encrypted secret chats
 server/db.js       SQLite schema (node:sqlite, no native packages)
-server/names.js    random tech/gamer name generator
+server/names.js    random technical handle generator
+server/google.js   "Continue with Google" (OpenID Connect + PKCE, no Google script in the page)
+server/seed.js     example content for a new database (SEED_DEMO=0 turns it off)
 public/            the whole frontend (no build step): index.html, css/, js/, sw.js, manifest, icons
 ```
 

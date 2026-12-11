@@ -2,15 +2,15 @@
 // Each section can have its own wallpaper, adjusted separately for phone (portrait) and desktop (landscape).
 import { api, upload } from './api.js';
 import { prefs, savePrefs } from './store.js';
-import { $, $$, esc, html, icon, openModal, toast, errToast, fmtSize, debounce, confirmBox } from './ui.js';
+import { $, $$, esc, html, icon, openModal, toast, errToast, fmtSize, debounce, confirmBox, local } from './ui.js';
 
 export const SECTIONS = [
-  { key: 'default', label: 'Everywhere else' },
-  { key: 'blogs', label: 'Blogs' },
   { key: 'notes', label: 'Notes Library' },
+  { key: 'news', label: 'Campus Radar (News)' },
+  { key: 'blogs', label: 'Blogs' },
   { key: 'group', label: 'Group – The Lobby' },
   { key: 'private', label: 'Private' },
-  { key: 'news', label: 'Campus Radar (News)' },
+  { key: 'default', label: 'Everywhere else' },
 ];
 export const sectionLabel = (k) => SECTIONS.find((s) => s.key === k)?.label || k;
 
@@ -39,7 +39,7 @@ function stars(r, n, w, h, maxR = 1.8, color = '#fff') {
 function doodleTile(stroke) {
   const g = `fill="none" stroke="${stroke}" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"`;
   return SVG(360, 360, `<g ${g}>
-    <rect x="22" y="30" width="62" height="36" rx="16"/><path d="M38 48h12M44 42v12"/><circle cx="66" cy="44" r="3"/><circle cx="72" cy="52" r="3"/>
+    <rect x="28" y="26" width="52" height="34" rx="4"/><path d="M18 70h72l-7-9H25z"/><path d="M38 37l6 5-6 5M50 48h12"/>
     <path d="M150 30l-14 16 14 16M186 30l14 16-14 16M175 26l-14 40"/>
     <rect x="262" y="26" width="44" height="44" rx="6"/><path d="M272 26v-10M284 26v-10M296 26v-10M272 70v10M284 70v10M296 70v10M262 38h-10M262 58h-10M306 38h10M306 58h10"/><rect x="274" y="38" width="20" height="20" rx="3"/>
     <path d="M44 150l-12 26h16l-10 26 28-36H50l12-16z"/>
@@ -232,7 +232,7 @@ function builtin(id) {
 }
 
 // ---------------------------------------------------------------- spec helpers
-const ALLOWED_HOSTS = /^(w\.wallhaven\.cc|th\.wallhaven\.cc|picsum\.photos|fastly\.picsum\.photos)$/;
+const ALLOWED_HOSTS = /^(w\.wallhaven\.cc|th\.wallhaven\.cc|picsum\.photos|fastly\.picsum\.photos|i\.pinimg\.com)$/;
 function safeUrl(u) {
   try {
     if (typeof u !== 'string') return null;
@@ -247,11 +247,51 @@ const safeCss = (v) => (/^(#[0-9a-f]{3,8}|linear-gradient\([#0-9a-z,.%()\s-]+\))
 export function defaultSpec() {
   return { src: { type: 'builtin', id: prefs().theme === 'light' ? 'paper' : 'nexus' }, blur: 0, dim: 10 };
 }
+export const orientKey = () => (window.matchMedia('(orientation: portrait)').matches ? 'p' : 'l');
+
+// ---------------------------------------------------------------- automatic anime wallpapers
+// Every section without a chosen wallpaper gets its own 4K-8K anime picture (a different theme per
+// section), cached on this device and refreshed once a day. Phone and desktop get their own shape.
+const AUTO_TTL = 24 * 3600_000;
+const autoKey = (section) => `autowp:${section}:${orientKey()}`;
+const autoBusy = new Set();
+export const autoOn = () => prefs().autoWp !== false;
+function autoSpec(section) {
+  const hit = local.get(autoKey(section), null);
+  if (!hit || Date.now() - hit.at > AUTO_TTL) refreshAuto(section);
+  return hit?.spec || null;
+}
+export async function refreshAuto(section, { force = false } = {}) {
+  const key = autoKey(section);
+  if (autoBusy.has(key)) return false;
+  autoBusy.add(key);
+  try {
+    const old = local.get(key, null);
+    const qs = new URLSearchParams({ section, ratio: orientKey() === 'p' ? 'portrait' : 'landscape', avoid: old?.id || '' });
+    const { item } = await api(`/api/wallpapers/auto?${qs}`);
+    const spec = { src: { type: 'url', auto: true, full: item.full, preview: item.preview, thumb: item.thumb, w: item.w, h: item.h, size: item.size || null, source: item.source }, blur: 0, dim: 30 };
+    // Download the full picture first, so the switch is instant and never shows a half-loaded image.
+    await new Promise((ok) => { const img = new Image(); img.onload = ok; img.onerror = ok; img.referrerPolicy = 'no-referrer'; img.src = item.full; setTimeout(ok, 45_000); });
+    local.set(key, { at: Date.now(), id: item.id, spec });
+    if (currentSection === section) applyWallpaper(section, true);
+    window.dispatchEvent(new Event('nn:autowp'));
+    return true;
+  } catch (e) {
+    if (force) errToast(e);
+    return false;
+  } finally { autoBusy.delete(key); }
+}
+export function isAuto(section) {
+  const w = prefs().wallpapers || {};
+  return !w[section] && !w.default && autoOn();
+}
+
 export function specFor(section) {
   const w = prefs().wallpapers || {};
-  return w[section] || w.default || defaultSpec();
+  if (w[section]) return w[section];
+  if (w.default) return w.default;
+  return (autoOn() && autoSpec(section)) || defaultSpec();
 }
-export const orientKey = () => (window.matchMedia('(orientation: portrait)').matches ? 'p' : 'l');
 const adjOf = (spec) => ({ x: 50, y: 50, z: 100, ...(spec.adj?.[orientKey()] || {}) });
 
 function layersFor(src) {
@@ -289,6 +329,7 @@ export function paint(layer, dim, spec) {
 // ---------------------------------------------------------------- apply to the page
 let currentSection = 'default';
 let currentKey = '';
+export const getSection = () => currentSection;
 export function applyWallpaper(section = currentSection, force = false) {
   currentSection = section;
   const spec = specFor(section);
@@ -328,10 +369,15 @@ export function openWallpaperPicker(section = currentSection) {
       <label class="field inline"><span>Section</span>
         <select class="wpp-section">${SECTIONS.map((s) => `<option value="${s.key}" ${s.key === target ? 'selected' : ''}>${esc(s.label)}</option>`).join('')}</select>
       </label>
-      <button class="btn ghost sm wpp-reset">Use default</button>
+      <button class="btn ghost sm wpp-edit">${icon('edit', 16)} Edit current</button>
+      <button class="btn ghost sm wpp-shuffle">${icon('dice', 16)} New anime picture</button>
+      <button class="btn ghost sm wpp-reset">Use auto / default</button>
     </div>
+    <label class="wpp-auto"><input type="checkbox" class="switch" ${autoOn() ? 'checked' : ''}>
+      <span><b>Auto anime wallpapers</b><small>Each section gets its own 4K–8K anime picture (Notes: books · News: city · Blogs: sunset · Group: night sky · Private: rain), refreshed daily. A wallpaper you choose always wins.</small></span></label>
     <div class="tabs wpp-tabs">
       <button data-t="anime" class="on">Anime 4K–8K</button>
+      <button data-t="series">Top 20 series</button>
       <button data-t="photos">Photos 4K–8K</button>
       <button data-t="builtin">Built-in</button>
       <button data-t="colors">Colours</button>
@@ -339,17 +385,32 @@ export function openWallpaperPicker(section = currentSection) {
     </div>
     <div class="wpp-pane"></div>`;
   $('.wpp-section', m.el).onchange = (e) => { target = e.target.value; };
+  $('.wpp-auto input', m.el).onchange = (e) => { savePrefs({ autoWp: e.target.checked }); toast(e.target.checked ? 'Auto anime wallpapers on' : 'Auto wallpapers off'); };
+  $('.wpp-edit', m.el).onclick = () => openWallpaperEditor(specFor(target), () => target, () => m.close());
+  $('.wpp-shuffle', m.el).onclick = async (e) => {
+    const b = e.currentTarget;
+    const w = { ...(prefs().wallpapers || {}) };
+    // A new auto picture only shows if nothing is chosen for this section: clear the choice (default stays).
+    if (w[target]) { delete w[target]; savePrefs({ wallpapers: w }); }
+    if (!autoOn()) { savePrefs({ autoWp: true }); $('.wpp-auto input', m.el).checked = true; }
+    if (w.default) { toast('A wallpaper is set for every section. Use "Use auto / default" on "Everywhere else" first.', 'error'); return; }
+    b.disabled = true; b.innerHTML = '<span class="spin"></span> Loading 4K…';
+    const ok = await refreshAuto(target, { force: true });
+    b.disabled = false; b.innerHTML = `${icon('dice', 16)} New anime picture`;
+    if (ok) toast(`New wallpaper for ${sectionLabel(target)}`);
+  };
   $('.wpp-reset', m.el).onclick = () => {
     const w = { ...(prefs().wallpapers || {}) };
     if (target === 'default') delete w.default; else delete w[target];
     savePrefs({ wallpapers: w });
-    toast(target === 'default' ? 'Default wallpaper restored' : `${sectionLabel(target)} now follows the default wallpaper`);
+    toast(target === 'default' ? 'Default wallpaper restored' : `${sectionLabel(target)} now uses ${autoOn() && !w.default ? 'its auto anime wallpaper' : 'the default wallpaper'}`);
   };
   const pane = $('.wpp-pane', m.el);
   const pick = (src) => openWallpaperEditor({ ...specFor(target), src, adj: {} }, () => target, () => m.close());
 
   const tabs = {
     anime: () => onlineTab(pane, 'anime', phone, pick),
+    series: () => seriesTab(pane, phone, pick),
     photos: () => onlineTab(pane, 'photos', phone, pick),
     builtin: () => {
       pane.innerHTML = `<div class="wp-grid">${Object.entries(BUILTINS).map(([id, b]) =>
@@ -382,7 +443,7 @@ export function openWallpaperPicker(section = currentSection) {
 }
 
 const QUICK = {
-  anime: ['', 'scenery', 'night sky', 'city', 'sakura', 'rain', 'cyberpunk', 'space', 'ocean', 'samurai', 'mecha', 'gaming'],
+  anime: ['', 'scenery', 'night sky', 'city', 'sakura', 'rain', 'cyberpunk', 'space', 'ocean', 'samurai', 'mecha', 'technology'],
   photos: [],
 };
 function onlineTab(pane, kind, phone, pick) {
@@ -411,6 +472,7 @@ function onlineTab(pane, kind, phone, pick) {
       const qs = new URLSearchParams({ ratio: st.ratio, res: st.res, page: String(st.page) });
       if (kind === 'anime') { qs.set('q', st.q); qs.set('sort', st.sort); qs.set('cat', 'anime'); qs.set('seed', st.seed); }
       const data = await api(`/api/wallpapers/${kind === 'anime' ? 'online' : 'photos'}?${qs}`);
+      if (!grid.isConnected) return; // another tab was opened while this was loading
       if (reset) grid.innerHTML = '';
       st.last = data.lastPage;
       if (!data.items.length && reset) grid.innerHTML = '<p class="empty">No wallpapers found. Try another search or lower the resolution.</p>';
@@ -426,7 +488,8 @@ function onlineTab(pane, kind, phone, pick) {
     } finally {
       st.loading = false;
       moreBtn.disabled = false;
-      $('.wpp-more', pane).hidden = st.page >= st.last;
+      const more = grid.isConnected && $('.wpp-more', pane);
+      if (more) more.hidden = st.page >= st.last;
     }
   }
   moreBtn.onclick = () => { st.page += 1; load(false); };
@@ -452,14 +515,66 @@ function onlineTab(pane, kind, phone, pick) {
   load(true);
 }
 
+// Top 20 most-favourited 4K-8K wallpapers per series.
+async function seriesTab(pane, phone, pick) {
+  pane.innerHTML = '<div class="loading-row"><span class="spin"></span></div>';
+  let list = [];
+  try { ({ collections: list } = await api('/api/wallpapers/collections')); } catch (e) { pane.innerHTML = `<p class="empty">${esc(e.message)}</p>`; return; }
+  const st = { id: list[0]?.id, ratio: phone ? 'portrait' : 'landscape' };
+  pane.innerHTML = `
+    <div class="chips wpp-series">${list.map((c, i) => `<button class="chip ${i === 0 ? 'on' : ''}" data-id="${esc(c.id)}">${esc(c.label)}</button>`).join('')}</div>
+    <div class="wpp-filters"><div class="seg" data-f="ratio"><button data-v="portrait" class="${st.ratio === 'portrait' ? 'on' : ''}">📱 Phone</button><button data-v="landscape" class="${st.ratio === 'landscape' ? 'on' : ''}">🖥️ Desktop</button></div></div>
+    <div class="wp-grid online"></div>
+    <p class="hint">Ranked by <b>most favourited of all time</b> on <a href="https://wallhaven.cc" target="_blank" rel="noopener">wallhaven.cc</a> (the community's top-rated picks), safe-for-work, 4K–8K. Pictures marked <b>↔</b> are a different shape. They still fill the screen, and you can move them in the editor.</p>`;
+  const grid = $('.wp-grid', pane);
+  async function load() {
+    grid.innerHTML = '<div class="loading-row"><span class="spin"></span></div>';
+    try {
+      const data = await api(`/api/wallpapers/collection/${encodeURIComponent(st.id)}?ratio=${st.ratio}`);
+      if (!grid.isConnected) return;
+      grid.innerHTML = data.items.length ? '' : '<p class="empty">Nothing found.</p>';
+      for (const it of data.items) {
+        const t = html(`<button class="wp-tile ${st.ratio === 'portrait' ? 'tall' : ''}">
+          <img src="${esc(it.thumb)}" alt="" loading="lazy" referrerpolicy="no-referrer">
+          <span class="wp-rank">#${it.rank}</span>
+          <span class="wp-res">★ ${it.favorites.toLocaleString()} · ${it.w}×${it.h}${it.fitsScreen ? '' : ' · ↔'}</span></button>`);
+        t.onclick = () => pick({ type: 'url', full: it.full, preview: it.preview, thumb: it.thumb, w: it.w, h: it.h, size: it.size || null, source: it.source });
+        grid.append(t);
+      }
+    } catch (e) { grid.innerHTML = `<p class="empty">${esc(e.message)}</p>`; }
+  }
+  pane.onclick = (e) => {
+    const chip = e.target.closest('.wpp-series .chip');
+    if (chip) { $$('.wpp-series .chip', pane).forEach((c) => c.classList.toggle('on', c === chip)); st.id = chip.dataset.id; load(); return; }
+    const b = e.target.closest('.seg button');
+    if (b) { $$('.seg button', pane).forEach((x) => x.classList.toggle('on', x === b)); st.ratio = b.dataset.v; load(); }
+  };
+  load();
+}
+
 async function mineTab(pane, pick) {
   pane.innerHTML = `
+    <form class="wpp-link"><input type="url" placeholder="Paste an image link: Pinterest (i.pinimg.com) or wallhaven" required>
+      <button class="btn primary sm" type="submit">Use</button></form>
+    <p class="hint">On Pinterest: open the pin → long-press / right-click the picture → <b>Copy image address</b>. No Pinterest account or ID is needed.</p>
     <label class="dropzone">${icon('image', 30)}<b>Upload your own wallpaper</b><span>JPG, PNG, WEBP or AVIF up to 60 MB (8K is fine)</span>
       <input type="file" accept="image/jpeg,image/png,image/webp,image/avif,image/gif" hidden></label>
     <div class="progress" hidden><i></i></div>
     <div class="wp-grid mine"><div class="loading-row"><span class="spin"></span></div></div>`;
   const grid = $('.wp-grid', pane);
   const bar = $('.progress', pane);
+  $('.wpp-link', pane).onsubmit = (e) => {
+    e.preventDefault();
+    let u = $('.wpp-link input', pane).value.trim();
+    // Pinterest serves several sizes; /originals/ is the full-resolution upload.
+    u = u.replace(/^https:\/\/i\.pinimg\.com\/(\d+x|\d+x\d+)\//, 'https://i.pinimg.com/originals/');
+    if (!safeUrl(u)) { toast('Use an image link from i.pinimg.com (Pinterest) or w.wallhaven.cc', 'error'); return; }
+    const img = new Image();
+    img.referrerPolicy = 'no-referrer';
+    img.onload = () => pick({ type: 'url', full: u, w: img.naturalWidth, h: img.naturalHeight, source: '' });
+    img.onerror = () => toast('That image could not be loaded. Copy the image address, not the pin page link.', 'error');
+    img.src = u;
+  };
   async function refresh() {
     try {
       const { files } = await api('/api/me/wallpapers');
@@ -533,6 +648,7 @@ export function openWallpaperEditor(spec, getTarget, onDone) {
   const info = $('.wpe-info', el);
   const src = s.src;
   info.innerHTML = [
+    src.auto ? '<b>Auto</b>' : '',
     src.w ? `<b>${src.w}×${src.h}</b>` : src.type === 'builtin' ? `<b>${esc(BUILTINS[src.id]?.name || '')}</b> · vector, any resolution` : src.type === 'file' ? '<b>Your upload</b>' : '<b>Colour</b>',
     src.size ? fmtSize(src.size) : '',
     src.author ? `📷 ${esc(src.author)}` : '',
@@ -605,7 +721,7 @@ export function openWallpaperEditor(spec, getTarget, onDone) {
 
 // Show a section's wallpaper as a small preview inside `el`.
 export function setThumb(el, section) {
-  const spec = (prefs().wallpapers || {})[section];
+  const spec = (prefs().wallpapers || {})[section] || (isAuto(section) ? local.get(`autowp:${section}:${orientKey()}`, null)?.spec : null);
   el.classList.toggle('none', !spec);
   if (!spec) { el.style.backgroundImage = ''; return; }
   const l = layersFor(spec.src);

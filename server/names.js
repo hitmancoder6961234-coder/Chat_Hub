@@ -1,21 +1,21 @@
-// Generates anonymous tech / gamer style handles. Nothing here is tied to a real identity.
+// Generates anonymous technical handles (systems, networks, security, data). Nothing here is tied to a real identity.
 import crypto from 'node:crypto';
 
 const ADJ = [
   'Neon', 'Shadow', 'Quantum', 'Cyber', 'Pixel', 'Turbo', 'Glitch', 'Hyper', 'Rogue', 'Crimson',
   'Frost', 'Void', 'Nova', 'Binary', 'Static', 'Phantom', 'Atomic', 'Lunar', 'Solar', 'Silent',
-  'Rapid', 'Hex', 'Nano', 'Mega', 'Ultra', 'Toxic', 'Stealth', 'Blaze', 'Dark', 'Arc',
+  'Rapid', 'Hex', 'Nano', 'Mega', 'Ultra', 'Linear', 'Stealth', 'Parallel', 'Dark', 'Arc',
   'Zero', 'Omega', 'Alpha', 'Vector', 'Sonic', 'Infra', 'Chrome', 'Laser', 'Retro', 'Cosmic',
-  'Feral', 'Night', 'Storm', 'Iron', 'Ghost', 'Prism', 'Volt', 'Async', 'Null', 'Root',
+  'Logic', 'Night', 'Storm', 'Iron', 'Ghost', 'Prism', 'Volt', 'Async', 'Null', 'Root',
 ];
 const NOUN = [
-  'Kernel', 'Ronin', 'Packet', 'Sniper', 'Daemon', 'Wizard', 'Coder', 'Ninja', 'Raider', 'Pirate',
-  'Falcon', 'Wolf', 'Dragon', 'Knight', 'Golem', 'Phoenix', 'Viper', 'Cipher', 'Proxy', 'Socket',
-  'Glider', 'Titan', 'Specter', 'Hunter', 'Bot', 'Router', 'Compiler', 'Overlord', 'Samurai', 'Reaper',
-  'Mage', 'Bandit', 'Sprite', 'Shard', 'Core', 'Node', 'Byte', 'Jet', 'Rider', 'Hacker',
-  'Pilot', 'Shogun', 'Lancer', 'Ranger', 'Mecha', 'Kraken', 'Oracle', 'Vandal', 'Cobra', 'Thread',
+  'Kernel', 'Daemon', 'Packet', 'Cipher', 'Proxy', 'Socket', 'Router', 'Compiler', 'Thread', 'Mutex',
+  'Pointer', 'Buffer', 'Stack', 'Heap', 'Cache', 'Shard', 'Core', 'Node', 'Byte', 'Vector',
+  'Lambda', 'Tensor', 'Matrix', 'Opcode', 'Register', 'Syscall', 'Pipeline', 'Firewall', 'Gateway', 'Subnet',
+  'Hash', 'Token', 'Bitmap', 'Codec', 'Parser', 'Runtime', 'Bytecode', 'Cluster', 'Container', 'Script',
+  'Signal', 'Circuit', 'Qubit', 'Neuron', 'Sensor', 'Server', 'Oracle', 'Protocol', 'Crypto', 'Module',
 ];
-const TAGS = ['GG', 'XP', 'OP', 'FPS', 'RPG', 'AFK', 'EXE', 'DEV', 'BIT', 'LVL'];
+const TAGS = ['404', 'SYS', 'OPS', 'CLI', 'API', 'TCP', 'EXE', 'DEV', 'BIT', 'GPU'];
 
 const pick = (arr) => arr[crypto.randomInt(arr.length)];
 

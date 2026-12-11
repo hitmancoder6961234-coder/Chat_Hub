@@ -1,2 +1,6 @@
-# keep shell scripts with Linux line endings, even when committed from Windows
-*.sh text eol=lf
+# Store text files with Linux line endings (the app runs on Linux), even when edited on Windows.
+* text=auto eol=lf
+*.png binary
+*.jpg binary
+*.ico binary
+*.woff2 binary

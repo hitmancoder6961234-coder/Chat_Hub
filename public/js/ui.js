@@ -365,3 +365,42 @@ export async function copyText(text) {
 }
 
 export const isMobile = () => window.matchMedia('(max-width: 820px)').matches;
+
+// ---------------------------------------------------------------- show / hide password
+// Every password box in the app (login, sign-up, reset, change password, delete account…)
+// gets an eye button. Done once here, so new forms get it automatically.
+const EYE_OFF = '<path d="M3 3l18 18"/><path d="M10.6 5.1A10.8 10.8 0 0 1 12 5c6.4 0 10 7 10 7a17.6 17.6 0 0 1-3.2 4.1M6.6 6.6C3.8 8.4 2 12 2 12s3.6 7 10 7c1.9 0 3.6-.6 5-1.5"/><path d="M9.9 9.9a3 3 0 0 0 4.2 4.2"/>';
+function addEye(input) {
+  if (input.dataset.eye) return;
+  input.dataset.eye = '1';
+  const wrap = document.createElement('span');
+  wrap.className = 'pw-wrap';
+  input.replaceWith(wrap);
+  const btn = document.createElement('button');
+  btn.type = 'button';
+  btn.className = 'pw-eye';
+  const paint = () => {
+    const shown = input.type === 'text';
+    btn.innerHTML = shown ? `<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${EYE_OFF}</svg>` : icon('eye', 20);
+    btn.setAttribute('aria-label', shown ? 'Hide password' : 'Show password');
+    btn.title = shown ? 'Hide password' : 'Show password';
+    btn.setAttribute('aria-pressed', String(shown));
+  };
+  btn.addEventListener('pointerdown', (e) => e.preventDefault()); // keep focus (and the keyboard) in the box
+  btn.addEventListener('click', () => {
+    input.type = input.type === 'password' ? 'text' : 'password';
+    paint();
+    input.focus();
+  });
+  wrap.append(input, btn);
+  paint();
+}
+function scanPasswords(root) {
+  if (root.nodeType !== 1) return;
+  if (root.matches?.('input[type=password]')) addEye(root);
+  root.querySelectorAll?.('input[type=password]').forEach(addEye);
+}
+// Forms are rendered after this module loads, so watch the page for new password boxes.
+new MutationObserver((list) => { for (const m of list) m.addedNodes.forEach(scanPasswords); })
+  .observe(document.documentElement, { childList: true, subtree: true });
+scanPasswords(document.body || document.documentElement);

@@ -8,6 +8,8 @@ import { fileURLToPath } from 'node:url';
 import { openDb } from './db.js';
 import { randomName, usernameProblem } from './names.js';
 import { mountSecret } from './secret.js';
+import { seedDemo, demoUserIds } from './seed.js';
+import { mountGoogle } from './google.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(__dirname, '..');
@@ -21,6 +23,7 @@ const COOKIE = 'nn_sid';
 
 fs.mkdirSync(UPLOAD_DIR, { recursive: true });
 const db = openDb(DATA_DIR);
+if (seedDemo(db, { hashPassword, uploadDir: UPLOAD_DIR, enabled: process.env.SEED_DEMO !== '0' })) console.log('Example content added (demo members, posts and group messages).');
 const now = () => Date.now();
 
 // ---------------------------------------------------------------- helpers
@@ -266,8 +269,8 @@ app.use((req, res, next) => {
       "default-src 'self'",
       "script-src 'self'",
       "style-src 'self' 'unsafe-inline'",
-      "img-src 'self' data: blob: https://*.wallhaven.cc https://picsum.photos https://fastly.picsum.photos",
-      "connect-src 'self' https://*.wallhaven.cc https://picsum.photos https://fastly.picsum.photos",
+      "img-src 'self' data: blob: https://*.wallhaven.cc https://picsum.photos https://fastly.picsum.photos https://i.pinimg.com",
+      "connect-src 'self' https://*.wallhaven.cc https://picsum.photos https://fastly.picsum.photos https://i.pinimg.com",
       "frame-src 'self'",
       "object-src 'none'",
       "base-uri 'self'",
@@ -371,7 +374,8 @@ app.post('/api/auth/signup', (req, res) => {
   checkPassword(password);
   const name = str(displayName, 40, { required: true, name: 'Display name' });
   if (one('SELECT 1 FROM users WHERE username = ?', username)) fail(409, 'That username was just taken. Pick another one.');
-  const isFirst = !one('SELECT 1 FROM users LIMIT 1');
+  // The first real account becomes admin (demo accounts are never admins).
+  const isFirst = !one("SELECT 1 FROM users WHERE role = 'admin' LIMIT 1");
   const code = newRecoveryCode();
   const info = run(
     `INSERT INTO users (username, display_name, avatar_seed, pass_hash, recovery_hash, role, created_at, last_seen)
@@ -415,7 +419,7 @@ app.post('/api/auth/logout', (req, res) => {
 function meShape(u) {
   let prefs = {};
   try { prefs = JSON.parse(u.prefs || '{}'); } catch { prefs = {}; }
-  return { ...publicUser(u, u), dmPrivacy: u.dm_privacy, showSeen: !!u.show_seen, prefs };
+  return { ...publicUser(u, u), dmPrivacy: u.dm_privacy, showSeen: !!u.show_seen, prefs, google: !!u.google_sub, hasPassword: u.has_password !== 0 };
 }
 app.get('/api/me', (req, res) => {
   if (!req.user) return res.json({ user: null });
@@ -464,17 +468,25 @@ app.delete('/api/me/avatar', requireUser, (req, res) => {
   res.json({ user: meShape(one('SELECT * FROM users WHERE id = ?', req.user.id)) });
 });
 
+mountGoogle(app, {
+  one, run, fail, limit, requireUser, startSession, readCookie, randomName, usernameProblem, str, hashPassword, meShape,
+  secureCookie: (req) => COOKIE_SECURE || req.secure,
+});
+
 app.post('/api/me/password', requireUser, (req, res) => {
   limit(`pw:${req.user.id}`, 10, 10 * 60_000);
   const { current, next } = req.body || {};
-  if (typeof current !== 'string' || !verifyPassword(current, req.user.pass_hash)) fail(401, 'Current password is wrong.');
+  // Accounts made with Google have no password yet: they can set one without a "current" password.
+  const firstPassword = req.user.has_password === 0;
+  if (!firstPassword && (typeof current !== 'string' || !verifyPassword(current, req.user.pass_hash))) fail(401, 'Current password is wrong.');
   checkPassword(next);
-  run('UPDATE users SET pass_hash = ? WHERE id = ?', hashPassword(next), req.user.id);
+  run('UPDATE users SET pass_hash = ?, has_password = 1 WHERE id = ?', hashPassword(next), req.user.id);
   run('DELETE FROM sessions WHERE user_id = ? AND id != ?', req.user.id, req.sessionId);
   res.json({ ok: true });
 });
 app.post('/api/me/recovery', requireUser, (req, res) => {
   limit(`pw:${req.user.id}`, 10, 10 * 60_000);
+  if (req.user.has_password === 0) fail(400, 'Set a password first. A recovery code only resets a password.');
   const { password } = req.body || {};
   if (typeof password !== 'string' || !verifyPassword(password, req.user.pass_hash)) fail(401, 'Password is wrong.');
   const code = newRecoveryCode();
@@ -537,6 +549,23 @@ app.patch('/api/admin/users/:id', requireUser, requireAdmin, (req, res) => {
   }
   run('UPDATE users SET role = ? WHERE id = ?', role, id);
   res.json({ ok: true });
+});
+
+app.get('/api/admin/demo', requireUser, requireAdmin, (req, res) => {
+  const ids = demoUserIds(db);
+  const n = ids.length ? one(`SELECT COUNT(*) AS n FROM users WHERE id IN (${ids.map(() => '?').join(',')})`, ...ids).n : 0;
+  res.json({ users: n });
+});
+// Removes the example members and everything they posted (posts, files, comments, messages, reactions).
+app.delete('/api/admin/demo', requireUser, requireAdmin, (req, res) => {
+  const ids = demoUserIds(db).filter((id) => id !== req.user.id);
+  if (!ids.length) return res.json({ removed: 0 });
+  const inList = `(${ids.map(() => '?').join(',')})`;
+  deleteFileRows(`owner_id IN ${inList} OR post_id IN (SELECT id FROM posts WHERE user_id IN ${inList})`, ...ids, ...ids);
+  run(`DELETE FROM chat_pins WHERE message_id IN (SELECT id FROM messages WHERE user_id IN ${inList})`, ...ids);
+  const info = run(`DELETE FROM users WHERE id IN ${inList}`, ...ids);
+  run("INSERT OR REPLACE INTO meta (key, value) VALUES ('demo_users', '[]')");
+  res.json({ removed: Number(info.changes) });
 });
 
 // ---------------------------------------------------------------- posts (blogs, notes, news)
@@ -732,7 +761,7 @@ app.get('/api/bookmarks', requireUser, (req, res) => {
 });
 
 // ---------------------------------------------------------------- reactions
-export const EMOJIS = ['👍', '❤️', '🔥', '😂', '😮', '😢', '🎮', '💯', '🧠', '🚀'];
+export const EMOJIS = ['👍', '❤️', '🔥', '😂', '😮', '😢', '💻', '💯', '🧠', '🚀'];
 app.post('/api/react', requireUser, (req, res) => {
   limit(`react:${req.user.id}`, 120, 60_000);
   const { type, id, emoji } = req.body || {};
@@ -1091,6 +1120,84 @@ app.get('/api/wallpapers/online', requireUser, async (req, res) => {
     })),
     page,
     lastPage: data.meta?.last_page || page,
+  });
+});
+
+// Automatic wallpaper: one 4K-8K anime picture per section, from a themed pool of the most-favourited
+// safe-for-work images. The browser keeps its pick for a day, then asks again for a fresh one.
+const AUTO_THEMES = { notes: 'books', news: 'city', blogs: 'sunset', group: 'night sky', private: 'rain', default: 'clouds' };
+app.get('/api/wallpapers/auto', requireUser, async (req, res) => {
+  limit(`wall:${req.user.id}`, 60, 60_000);
+  const section = Object.hasOwn(AUTO_THEMES, req.query.section) ? req.query.section : 'default';
+  const portrait = req.query.ratio === 'portrait';
+  const avoid = String(req.query.avoid || '').slice(0, 40);
+  const pool = [];
+  for (const page of [1, 2]) {
+    const p = new URLSearchParams({
+      categories: '010', purity: '100', sorting: 'favorites', page: String(page),
+      atleast: portrait ? '2160x3840' : '3840x2160', ratios: portrait ? 'portrait' : 'landscape',
+      q: `${AUTO_THEMES[section]} ${WALL_EXCLUDE}`,
+    });
+    const data = await cachedJson(`https://wallhaven.cc/api/v1/search?${p}`, 6 * 3600_000);
+    pool.push(...(data.data || []).filter((x) => x.purity === 'sfw' && (!x.file_size || x.file_size < 22 * 1024 * 1024)));
+    if ((data.meta?.last_page || 1) <= page) break;
+  }
+  const choices = pool.filter((x) => `wh-${x.id}` !== avoid);
+  if (!choices.length) fail(404, 'No wallpaper found for this section.');
+  const x = choices[crypto.randomInt(choices.length)];
+  res.json({
+    section, theme: AUTO_THEMES[section],
+    item: { id: `wh-${x.id}`, full: x.path, thumb: x.thumbs?.large || x.thumbs?.small, preview: x.thumbs?.original || x.thumbs?.large, w: x.dimension_x, h: x.dimension_y, size: x.file_size, source: x.url },
+  });
+});
+
+// Anime collections: the 20 most-favourited safe-for-work 4K-8K wallpapers of a series
+// (wallhaven has no star ratings; "most favourited of all time" is the closest thing to a 10/10).
+// Screen-shaped pictures come first; if a series has fewer than 20, the best of the other shape fill up.
+const COLLECTIONS = {
+  'demon-slayer': { label: 'Demon Slayer', q: 'Kimetsu no Yaiba' },
+  'attack-on-titan': { label: 'Attack on Titan', q: 'Shingeki no Kyojin' },
+  'hells-paradise': { label: "Hell's Paradise (Gabimaru)", q: 'Jigokuraku' },
+  'one-piece': { label: 'One Piece', q: 'One Piece' },
+};
+async function wallSearch(q, ratio, page = 1) {
+  const p = new URLSearchParams({
+    categories: '010', purity: '100', sorting: 'favorites', page: String(page),
+    atleast: ratio === 'portrait' ? '2160x3840' : '3840x2160', ratios: ratio, q: `${q} ${WALL_EXCLUDE}`,
+  });
+  const data = await cachedJson(`https://wallhaven.cc/api/v1/search?${p}`, 12 * 3600_000);
+  return (data.data || []).filter((x) => x.purity === 'sfw');
+}
+app.get('/api/wallpapers/collections', requireUser, (req, res) => {
+  res.json({ collections: Object.entries(COLLECTIONS).map(([id, c]) => ({ id, label: c.label })) });
+});
+app.get('/api/wallpapers/collection/:id', requireUser, async (req, res) => {
+  limit(`wall:${req.user.id}`, 60, 60_000);
+  const c = Object.hasOwn(COLLECTIONS, req.params.id) ? COLLECTIONS[req.params.id] : null;
+  if (!c) fail(404, 'Unknown collection.');
+  const ratio = req.query.ratio === 'portrait' ? 'portrait' : 'landscape';
+  const other = ratio === 'portrait' ? 'landscape' : 'portrait';
+  const picked = [];
+  const seen = new Set();
+  const take = (list, fits) => {
+    for (const x of list) {
+      if (picked.length >= 20) break;
+      if (seen.has(x.id)) continue;
+      seen.add(x.id);
+      picked.push({ x, fits });
+    }
+  };
+  take(await wallSearch(c.q, ratio, 1), true);
+  if (picked.length < 20) take(await wallSearch(c.q, other, 1), false);
+  // Best first: screen-shaped pictures by favourites, then the other shape by favourites.
+  picked.sort((a, b) => (Number(b.fits) - Number(a.fits)) || ((b.x.favorites || 0) - (a.x.favorites || 0)));
+  res.json({
+    id: req.params.id, label: c.label, ratio,
+    items: picked.map(({ x, fits }, i) => ({
+      rank: i + 1, fitsScreen: fits, favorites: x.favorites || 0, views: x.views || 0,
+      id: `wh-${x.id}`, full: x.path, thumb: x.thumbs?.large || x.thumbs?.small, preview: x.thumbs?.original || x.thumbs?.large,
+      w: x.dimension_x, h: x.dimension_y, size: x.file_size, source: x.url,
+    })),
   });
 });
 

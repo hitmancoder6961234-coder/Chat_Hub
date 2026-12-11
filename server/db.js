@@ -136,5 +136,9 @@ export function openDb(dataDir) {
   const cols = new Set(db.prepare('PRAGMA table_info(posts)').all().map((c) => c.name));
   if (!cols.has('views')) db.exec('ALTER TABLE posts ADD COLUMN views INTEGER NOT NULL DEFAULT 0');
   if (!cols.has('pinned_comment')) db.exec('ALTER TABLE posts ADD COLUMN pinned_comment INTEGER');
+  const ucols = new Set(db.prepare('PRAGMA table_info(users)').all().map((c) => c.name));
+  if (!ucols.has('google_sub')) db.exec('ALTER TABLE users ADD COLUMN google_sub TEXT');      // Google account id (no email stored)
+  if (!ucols.has('has_password')) db.exec('ALTER TABLE users ADD COLUMN has_password INTEGER NOT NULL DEFAULT 1');
+  db.exec('CREATE UNIQUE INDEX IF NOT EXISTS users_google ON users(google_sub) WHERE google_sub IS NOT NULL');
   return db;
 }

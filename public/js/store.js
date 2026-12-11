@@ -15,7 +15,8 @@ export const DEFAULT_PREFS = {
   fontSize: 15,
   sound: true,
   notify: false,
-  wallpapers: {},         // section -> wallpaper spec
+  wallpapers: {},         // section -> wallpaper spec (chosen by the user)
+  autoWp: true,           // sections without a chosen wallpaper get their own 4K-8K anime picture, refreshed daily
 };
 
 export function prefs() {

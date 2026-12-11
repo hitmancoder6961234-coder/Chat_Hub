@@ -11,11 +11,11 @@ function staticCommands() {
   const p = prefs();
   const me = state.me;
   return [
-    { t: 'Go to Blogs', k: 'nav blogs', i: 'blogs', run: go('#/blogs') },
     { t: 'Go to Notes Library', k: 'nav notes library files pdf', i: 'notes', run: go('#/notes') },
+    { t: 'Go to Campus Radar (news)', k: 'nav news jobs exams radar', i: 'news', run: go('#/news') },
+    { t: 'Go to Blogs', k: 'nav blogs', i: 'blogs', run: go('#/blogs') },
     { t: 'Go to The Lobby (group)', k: 'nav group lobby chat', i: 'group', run: go('#/group') },
     { t: 'Go to Private chats', k: 'nav private dm direct', i: 'private', run: go('#/private') },
-    { t: 'Go to Campus Radar (news)', k: 'nav news jobs exams radar', i: 'news', run: go('#/news') },
     { t: 'Saved posts', k: 'bookmarks saved later', i: 'saved', run: go('#/saved') },
     { t: 'Saved Messages', k: 'notes to self saved messages', i: 'bookmark', run: go('#/private/saved') },
     { t: 'Nexus Stats', k: 'stats dashboard analytics system diagnostics', i: 'chart', run: go('#/stats') },
