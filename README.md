@@ -16,6 +16,14 @@ A website and installable app for a college crew to share **notes, blogs and cam
 | **Nexus Stats** | Community dashboard: members online, posts, activity over 14 days, storage by file type, top tags and contributors, plus live system diagnostics. |
 | **Settings** | Profile, username, theme, accent colour, text size, wallpapers per section, privacy, password, devices, notifications, install app, and member roles (admin). |
 
+### New in 1.5
+
+- **Every admin action is announced publicly and names the admin**, like Telegram's service messages. For example: "⛔ **Pixel Ranger** (@PixelRanger3524) banned **X** (@x). Reason: spam". This covers mute, unmute, warn, ban, unban, delete, purge, pin, unpin, lock, unlock, slow mode, anti-flood, media, links, filters, rules, welcome, promote and demote. Automatic flood mutes are signed by Nexus Bot. Info commands stay private.
+- **Admin log:** `/log` shows who did what to whom, and when. It is stored permanently.
+- **New commands (35 in total, all in `/help` and the `/` menu):** `/members` `/mutelist` `/banlist` `/log` `/settings` `/ping` `/say` `/media on|off` `/links on|off` `/filter` `/unfilter` `/filters`.
+- The `/` menu shows every command and puts the closest match first (`/mu` → `/mute`).
+- **Admins can't moderate admins; the owner can do anything.** An admin cannot mute, ban, warn, unmute, unban, unwarn, `/del` or delete another admin's (or the owner's) messages, and `/purge` skips them. The owner can, and an owner's mute or ban on an admin really applies: that admin can neither write nor use commands until the owner lifts it.
+
 ### New in 1.4
 
 - **Phone layout like a messaging app:** a big section title, a rounded search bar, one sideways-scrolling row of filter chips, a floating rounded bottom bar and a floating **+** button. Nothing is wider than the screen; markdown tables are real tables that scroll inside their own box.

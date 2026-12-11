@@ -362,10 +362,13 @@ function mountChat(host, chatId, { onBack, onActivity } = {}) {
     if (!isGroup || !st.group) return;
     const g = st.group;
     const blockedEl = $('.cmp-blocked', root);
-    const reason = g.staff ? '' : g.banned ? '⛔ You are banned from writing in this group.'
+    // The owner is never limited; admins only by a mute/ban from the owner; members by everything.
+    const reason = g.role === 'owner' ? '' : g.banned ? '⛔ You are banned from writing in this group.'
       : g.mutedUntil > Date.now() ? `🔇 You are muted until ${new Date(g.mutedUntil).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' })}.`
-        : g.locked ? '🔒 The group is locked. Only admins can write right now.' : '';
+        : g.locked && !g.staff ? '🔒 The group is locked. Only admins can write right now.' : '';
     termMode();
+    const attach = $('.attach', form);
+    if (attach) attach.hidden = !!(g.noMedia && !g.staff);
     blockedEl.textContent = reason;
     blockedEl.hidden = !reason;
     form.hidden = !!reason;
@@ -427,7 +430,9 @@ function mountChat(host, chatId, { onBack, onActivity } = {}) {
     if (!isGroup || !st.group?.staff || !(/^\/\w*$/.test(v) || (st.console && /^\w+$/.test(v)))) { hideCmds(); return; }
     const all = await loadCommands();
     const q = v.replace(/^\//, '').toLowerCase();
-    cmdList = (all || []).filter((c) => c.cmd.startsWith(q)).slice(0, 30);
+    // All matches; while typing, the closest (shortest) command comes first, e.g. "/mu" picks /mute before /mutelist.
+    cmdList = (all || []).filter((c) => c.cmd.startsWith(q));
+    if (q) cmdList.sort((x, y) => x.cmd.length - y.cmd.length);
     cmdSel = Math.min(cmdSel, Math.max(0, cmdList.length - 1));
     drawCmds();
   }
@@ -486,7 +491,8 @@ function mountChat(host, chatId, { onBack, onActivity } = {}) {
     }
     if (e.target.closest('a, .m-file')) return;
     if (!e.target.closest('.bubble')) return;
-    const canDelete = m.mine || (isGroup && !!st.group?.staff);
+    const authorStaff = ['owner', 'admin'].includes(m.author?.groupRole);
+    const canDelete = m.mine || (isGroup && !!st.group?.staff && (!authorStaff || st.group.role === 'owner'));
     const menu = openMenu({ x: e.clientX, y: e.clientY }, [
       { label: 'Reply', icon: 'reply', onClick: () => { st.replyTo = id; st.editing = null; setBar(); ta.focus(); } },
       m.body ? { label: 'Copy text', icon: 'copy', onClick: () => copyText(m.body) } : null,

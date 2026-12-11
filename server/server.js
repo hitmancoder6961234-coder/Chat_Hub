@@ -948,7 +948,7 @@ app.post('/api/chats/:chat/messages', requireUser, uploadAny.array('files', 10),
           return res.json({ message: decorateMessages([one(`${MSG_SELECT} WHERE m.id = ?`, cmdId)], req.user)[0], command: true });
         }
       }
-      gb.checkCanWrite(req.user);
+      gb.checkCanWrite(req.user, { body, files: (req.files || []).length });
     }
     const info = run('INSERT INTO messages (chat_key, user_id, body, reply_to, created_at) VALUES (?,?,?,?,?)', key, req.user.id, body, replyTo, now());
     const id = Number(info.lastInsertRowid);
@@ -972,7 +972,11 @@ app.patch('/api/messages/:id', requireUser, (req, res) => {
 app.delete('/api/messages/:id', requireUser, (req, res) => {
   const m = one('SELECT * FROM messages WHERE id = ?', Number(req.params.id));
   if (!m) return res.json({ ok: true });
-  if (m.user_id !== req.user.id && !(gb.isStaff(req.user) && m.chat_key === 'group')) fail(403, 'Not allowed.');
+  if (m.user_id !== req.user.id) {
+    if (!(gb.isStaff(req.user) && m.chat_key === 'group')) fail(403, 'Not allowed.');
+    const author = one('SELECT * FROM users WHERE id = ?', m.user_id);
+    if (author && !author.bot && gb.isStaff(author) && !gb.isOwner(req.user)) fail(403, "Only the owner can delete admins' messages.");
+  }
   deleteMessage(m);
   res.json({ ok: true });
 });

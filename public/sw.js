@@ -1,5 +1,5 @@
 // NoteNexus service worker: offline app shell + on-device cache for big 4K-8K wallpapers.
-const VERSION = 'nn-v5';
+const VERSION = 'nn-v6';
 const SHELL = `${VERSION}-shell`;
 const WALLS = 'nn-wallpapers';
 const MAX_WALLS = 40;
