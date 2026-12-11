@@ -140,5 +140,9 @@ export function openDb(dataDir) {
   if (!ucols.has('google_sub')) db.exec('ALTER TABLE users ADD COLUMN google_sub TEXT');      // Google account id (no email stored)
   if (!ucols.has('has_password')) db.exec('ALTER TABLE users ADD COLUMN has_password INTEGER NOT NULL DEFAULT 1');
   db.exec('CREATE UNIQUE INDEX IF NOT EXISTS users_google ON users(google_sub) WHERE google_sub IS NOT NULL');
+  if (!ucols.has('group_role')) db.exec('ALTER TABLE users ADD COLUMN group_role TEXT');            // owner | admin (group chat)
+  if (!ucols.has('bot')) db.exec('ALTER TABLE users ADD COLUMN bot INTEGER NOT NULL DEFAULT 0');     // the Nexus Bot account
+  const mcols = new Set(db.prepare('PRAGMA table_info(messages)').all().map((c) => c.name));
+  if (!mcols.has('visible_to')) db.exec('ALTER TABLE messages ADD COLUMN visible_to TEXT');          // NULL all | 'staff' | 'u:<id>'
   return db;
 }

@@ -38,7 +38,7 @@ export function randomName() {
 
 export const USERNAME_RE = /^[A-Za-z][A-Za-z0-9_]{4,31}$/;
 const RESERVED = new Set(['admin', 'administrator', 'system', 'support', 'saved', 'group', 'lobby',
-  'notenexus', 'moderator', 'root', 'null', 'undefined', 'everyone', 'official', 'staff']);
+  'notenexus', 'nexusbot', 'bot', 'moderator', 'owner', 'root', 'null', 'undefined', 'everyone', 'official', 'staff']);
 
 export function usernameProblem(name) {
   if (typeof name !== 'string' || !USERNAME_RE.test(name)) {

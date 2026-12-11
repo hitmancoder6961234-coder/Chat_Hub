@@ -27,6 +27,7 @@ export function renderSettings(el) {
       <a class="set-row" href="#/u/${esc(me.username)}">${icon('open')}<span>View my public profile</span></a>
       <button class="set-row" data-a="copy-link">${icon('link')}<span>Copy my chat link</span><em>/#/@${esc(me.username)}</em></button>
       <a class="set-row" href="#/saved">${icon('saved')}<span>Saved posts</span></a>
+      <a class="set-row" href="#/bots">${icon('send')}<span>Telegram Bots</span><em>open in Telegram</em></a>
       <a class="set-row" href="#/stats">${icon('chart')}<span>Nexus Stats</span><em>dashboard</em></a>
     </section>
 
@@ -70,7 +71,7 @@ export function renderSettings(el) {
       <button class="set-row" data-a="install">${icon('install')}<span>${standalone ? 'App installed ✓' : 'Install NoteNexus app'}</span><em>${standalone ? '' : 'Android · iPhone · Windows · Mac'}</em></button>
       ${me.role === 'admin' ? `<button class="set-row" data-a="members">${icon('crown')}<span>Members & roles</span><em>admin</em></button>
       <button class="set-row demo-row" data-a="demo" hidden>${icon('trash')}<span>Remove example content <small>Deletes the demo members and every example blog, note, news post and group message.</small></span><em class="demo-n"></em></button>` : ''}
-      <div class="set-row static">${icon('notes')}<span>NoteNexus 1.2 <small>Your role: ${me.role === 'admin' ? 'Admin' : me.role === 'editor' ? 'News editor' : 'Member'}</small></span></div>
+      <div class="set-row static">${icon('notes')}<span>NoteNexus 1.3 <small>Your role: ${me.role === 'admin' ? 'Admin' : me.role === 'editor' ? 'News editor' : 'Member'}</small></span></div>
     </section>
 
     <button class="btn danger block logout" data-a="logout">${icon('logout', 18)} Log out</button>

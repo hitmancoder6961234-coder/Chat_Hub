@@ -139,6 +139,7 @@ export function mountGoogle(app, d) {
     setups.delete(x.t);
     res.clearCookie('nn_gsetup', { path: '/' });
     startSession(req, res, Number(info.lastInsertRowid));
+    d.onJoin?.(one('SELECT * FROM users WHERE id = ?', info.lastInsertRowid));
     res.json({ user: meShape(one('SELECT * FROM users WHERE id = ?', info.lastInsertRowid)) });
   });
 

@@ -853,6 +853,39 @@ button.nav-item { width: 100%; text-align: left; }
 }
 
 /* ---------------------------------------------------------------- 1.2 additions */
+/* Telegram bots page */
+.bots-page .page-head { display: flex; gap: 14px; align-items: flex-start; }
+.bots-page .ph-ic { flex: none; width: 44px; height: 44px; border-radius: 14px; display: grid; place-items: center; background: #229ed9; color: #fff; }
+.bots-page .ph-ic svg { width: 24px; height: 24px; }
+.bots-page .page-head h2 { margin: 0 0 4px; }
+.bots-page .page-head [data-manage] { margin-left: auto; flex: none; }
+.bot-list { display: grid; gap: 12px; margin: 12px 0; }
+.bot-card { display: grid; grid-template-columns: auto 1fr; gap: 12px 14px; align-items: center; }
+.bot-av { width: 52px; height: 52px; border-radius: 50%; display: grid; place-items: center; font: 800 22px/1 inherit; color: #fff; background: linear-gradient(135deg, hsl(var(--h) 70% 50%), hsl(calc(var(--h) + 40) 70% 40%)); }
+.bot-info { display: grid; gap: 2px; min-width: 0; }
+.bot-info small { color: var(--muted); font-family: ui-monospace, Consolas, monospace; }
+.bot-info p { margin: 4px 0 0; font-size: .9em; }
+.bot-actions { grid-column: 1 / -1; display: flex; gap: 8px; flex-wrap: wrap; }
+.btn.tg-open { background: #229ed9; border-color: #229ed9; display: inline-flex; align-items: center; gap: 6px; }
+.bot-row { display: grid; grid-template-columns: 1.1fr 1fr 1.6fr auto; gap: 8px; align-items: center; margin-bottom: 8px; }
+@media (max-width: 700px) { .bot-row { grid-template-columns: 1fr auto; } .bot-row > input { grid-column: 1; } .bot-row .icon-btn { grid-row: 1; grid-column: 2; } }
+/* group roles + bot */
+.badge-role.owner { background: linear-gradient(135deg, #f59e0b, #f97316); color: #1a1205; }
+.badge-role.gadmin { background: color-mix(in srgb, var(--accent) 85%, #000); color: #fff; }
+.badge-role.bot { background: #0ea5e9; color: #021018; letter-spacing: .06em; }
+.msg.from-bot .bubble { border: 1px solid color-mix(in srgb, #0ea5e9 45%, transparent); background: color-mix(in srgb, #0ea5e9 10%, var(--bubble-in, var(--card))); }
+.msg.vis-staff .bubble { outline: 1px dashed color-mix(in srgb, var(--accent) 60%, transparent); outline-offset: -1px; }
+.msg.vis-me .bubble { outline: 1px dashed color-mix(in srgb, #0ea5e9 60%, transparent); outline-offset: -1px; }
+.vis-tag { display: inline-block; margin: 0 0 3px 6px; padding: 1px 7px; border-radius: 8px; font-size: .7em; font-weight: 700; background: rgba(0,0,0,.25); color: var(--muted); }
+.msg.out .vis-tag { margin-left: 0; }
+.cmd-menu { margin: 0 8px 8px; max-height: min(46vh, 380px); overflow-y: auto; border: 1px solid var(--line); border-radius: 14px; padding: 6px; }
+.cmd-head { font-size: .74em; font-weight: 700; color: var(--muted); padding: 4px 8px 6px; }
+.cmd { display: grid; grid-template-columns: auto 1fr; gap: 2px 8px; width: 100%; text-align: left; padding: 7px 9px; border: 0; border-radius: 10px; background: none; color: inherit; cursor: pointer; }
+.cmd b { font-family: ui-monospace, Consolas, monospace; color: var(--accent); }
+.cmd i { font-style: normal; font-family: ui-monospace, Consolas, monospace; font-size: .82em; color: var(--muted); align-self: center; }
+.cmd span { grid-column: 1 / -1; font-size: .8em; color: var(--muted); }
+.cmd.on, .cmd:hover { background: color-mix(in srgb, var(--accent) 16%, transparent); }
+.cmp-slow { margin: 0 12px 6px; font-size: .8em; color: var(--muted); }
 .btn.google { display: flex; align-items: center; justify-content: center; gap: 10px; background: #fff; color: #1f1f1f; border: 1px solid #dadce0; font-weight: 600; text-decoration: none; }
 .btn.google:hover { background: #f4f6f8; }
 [data-theme="light"] .btn.google { border-color: #c6cad1; }

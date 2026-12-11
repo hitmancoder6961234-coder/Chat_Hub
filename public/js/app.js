@@ -5,6 +5,7 @@ import { $, $$, esc, icon, avatar, toast, local, closeMenu } from './ui.js';
 import { renderAuth } from './auth.js';
 import { renderFeed, renderPost, renderProfile, renderSaved } from './posts.js';
 import { renderStats } from './stats.js';
+import { renderBots } from './bots.js';
 import { openPalette, showShortcuts } from './palette.js';
 import { localUnread } from './secret.js';
 import { renderGroup, renderPrivate } from './chat.js';
@@ -46,6 +47,7 @@ function shell() {
         <div class="nav-sep"></div>
         <a class="nav-item" data-nav="search" href="#/search">${icon('search')}<span>Search</span></a>
         <a class="nav-item" data-nav="saved" href="#/saved">${icon('saved')}<span>Saved</span></a>
+        <a class="nav-item" data-nav="bots" href="#/bots">${icon('send')}<span>Telegram Bots</span></a>
         <a class="nav-item" data-nav="stats" href="#/stats">${icon('chart')}<span>Stats</span></a>
         <button class="nav-item wp-open">${icon('wallpaper')}<span>Wallpaper</span><small class="nav-hint">this section</small></button>
         <button class="nav-item pal-open">${icon('command')}<span>Commands</span><kbd>Ctrl K</kbd></button>
@@ -132,6 +134,7 @@ function route() {
       break;
     case 'search': renderSearch(view, qs.get('q') || ''); title = 'Search'; break;
     case 'saved': renderSaved(view); title = 'Saved'; break;
+    case 'bots': renderBots(view); title = 'Telegram Bots'; break;
     case 'stats': cleanup = renderStats(view); title = 'Nexus Stats'; break;
     case 'settings': cleanup = renderSettings(view); title = 'Settings'; break;
     case 'post': renderPost(view, Number(parts[1])); nav = ''; title = 'Post'; break;

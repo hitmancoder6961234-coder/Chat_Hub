@@ -17,6 +17,7 @@ function staticCommands() {
     { t: 'Go to The Lobby (group)', k: 'nav group lobby chat', i: 'group', run: go('#/group') },
     { t: 'Go to Private chats', k: 'nav private dm direct', i: 'private', run: go('#/private') },
     { t: 'Saved posts', k: 'bookmarks saved later', i: 'saved', run: go('#/saved') },
+    { t: 'Telegram Bots', k: 'telegram bots tg file link', i: 'send', run: go('#/bots') },
     { t: 'Saved Messages', k: 'notes to self saved messages', i: 'bookmark', run: go('#/private/saved') },
     { t: 'Nexus Stats', k: 'stats dashboard analytics system diagnostics', i: 'chart', run: go('#/stats') },
     { t: 'Search everything', k: 'search find', i: 'search', run: go('#/search') },

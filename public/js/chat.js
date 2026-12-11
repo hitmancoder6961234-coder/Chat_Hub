@@ -2,7 +2,7 @@
 import { api, upload } from './api.js';
 import { state } from './store.js';
 import {
-  $, esc, md, plain, icon, avatar, roleBadge, clock, dayLabel, timeAgo, fmtSize, FILE_ICON, toast, errToast,
+  $, esc, md, plain, icon, avatar, roleBadge, groupBadge, clock, dayLabel, timeAgo, fmtSize, FILE_ICON, toast, errToast,
   openMenu, openLightbox, confirmBox, copyText, autosize, lastSeenText, openModal, debounce, isMobile,
 } from './ui.js';
 import { reactsHTML, EMOJIS } from './reactions.js';
@@ -38,6 +38,8 @@ function mountChat(host, chatId, { onBack, onActivity } = {}) {
       <div class="cmp-files"></div>
       <div class="progress" hidden><i></i></div>
       <div class="cmp-blocked" hidden>This user doesn't accept new private messages.</div>
+      <div class="cmd-menu glass" hidden role="listbox" aria-label="Admin commands"></div>
+      <div class="cmp-slow" hidden></div>
       <form class="cmp">
         <label class="icon-btn attach" title="Attach files">${icon('attach')}<input type="file" multiple hidden></label>
         <textarea rows="1" maxlength="4000" placeholder="${isSaved ? 'Save a note, link or file…' : 'Message'}"></textarea>
@@ -118,11 +120,14 @@ function mountChat(host, chatId, { onBack, onActivity } = {}) {
     const imgs = m.files.filter((f) => f.kind === 'image');
     const others = m.files.filter((f) => f.kind !== 'image');
     const onlyEmoji = !m.files.length && /^(\p{Extended_Pictographic}|‍|️|\s){1,8}$/u.test(m.body) && m.body.trim().length <= 16;
-    return `<div class="msg ${m.mine ? 'out' : 'in'} ${first ? 'first' : ''} ${last ? 'last' : ''}" data-mid="${m.id}">
+    const visTag = m.visibleTo === 'staff' ? '<span class="vis-tag staff" title="Only the owner and admins can see this">🛡️ admins only</span>'
+      : m.visibleTo === 'me' ? '<span class="vis-tag me" title="Nobody else can see this">👁️ only you</span>' : '';
+    return `<div class="msg ${m.mine ? 'out' : 'in'} ${first ? 'first' : ''} ${last ? 'last' : ''} ${m.author.bot ? 'from-bot' : ''} ${m.visibleTo ? 'vis-' + m.visibleTo : ''}" data-mid="${m.id}">
       ${showAuthor ? `<div class="m-av">${last ? `<a href="#/u/${esc(m.author.username)}">${avatar(m.author, 34)}</a>` : ''}</div>` : ''}
       <div class="m-col">
         <div class="bubble ${onlyEmoji ? 'emoji-only' : ''} ${imgs.length && !m.body && !others.length ? 'media-only' : ''}">
-          ${showAuthor && first ? `<a class="m-name" href="#/u/${esc(m.author.username)}" style="--h:${hue(m.author.seed)}">${esc(m.author.displayName)}</a><span class="m-user">@${esc(m.author.username)}</span>${roleBadge(m.author)}` : ''}
+          ${showAuthor && first ? `<a class="m-name" href="#/u/${esc(m.author.username)}" style="--h:${hue(m.author.seed)}">${esc(m.author.displayName)}</a><span class="m-user">@${esc(m.author.username)}</span>${isGroup ? groupBadge(m.author) : roleBadge(m.author)}` : ''}
+          ${visTag}
           ${m.replyTo ? `<button class="m-reply" data-jump="${m.replyTo.id}"><b>${esc(m.replyTo.author)}</b><span>${esc(plain(m.replyTo.body) || '📎 Attachment')}</span></button>` : ''}
           ${imgs.length ? `<div class="m-imgs n${Math.min(imgs.length, 4)}">${imgs.map((f, i) => `<button class="m-img" data-img="${i}"><img src="${esc(f.url)}" alt="${esc(f.name)}" loading="lazy" decoding="async"></button>`).join('')}</div>` : ''}
           ${others.map((f) => `<a class="m-file" href="${esc(f.url)}${f.kind === 'pdf' ? '' : '?download'}" ${f.kind === 'pdf' ? 'target="_blank" rel="noopener"' : 'download'}>
@@ -187,6 +192,8 @@ function mountChat(host, chatId, { onBack, onActivity } = {}) {
       st.pinned = d.pinned;
       st.peerRead = d.peerRead || 0;
       st.typing = d.typing || [];
+      st.group = d.group || null;
+      groupState();
       showPin();
       add(d.messages);
       header();
@@ -210,6 +217,7 @@ function mountChat(host, chatId, { onBack, onActivity } = {}) {
       st.typing = d.typing || [];
       if (d.peer || typingChanged) header();
       if ((d.pinned?.id || 0) !== (st.pinned?.id || 0)) { st.pinned = d.pinned; showPin(); }
+      if (d.group && JSON.stringify(d.group) !== JSON.stringify(st.group)) { st.group = d.group; groupState(); }
       const fresh = d.messages.filter((m) => !st.msgs.has(m.id));
       let dirty = fresh.length > 0;
       if ((d.peerRead || 0) !== st.peerRead) { st.peerRead = d.peerRead || 0; dirty = true; }
@@ -280,7 +288,8 @@ function mountChat(host, chatId, { onBack, onActivity } = {}) {
   let lastTyping = 0;
   ta.addEventListener('input', () => {
     if (!st.editing) local.set(draftKey, ta.value);
-    if (!isSaved && ta.value && Date.now() - lastTyping > 3000) {
+    // No "typing…" for admin commands, so members can't tell an admin is using the bot.
+    if (!isSaved && ta.value && !(isGroup && st.group?.staff && ta.value.startsWith('/')) && Date.now() - lastTyping > 3000) {
       lastTyping = Date.now();
       api(`/api/chats/${chatId}/typing`, { method: 'POST' }).catch(() => {});
     }
@@ -311,9 +320,11 @@ function mountChat(host, chatId, { onBack, onActivity } = {}) {
         for (const f of st.files) fd.append('files', f);
         const prog = $('.progress', root);
         if (st.files.length) prog.hidden = false;
-        const { message } = await upload(`/api/chats/${chatId}/messages`, fd, (p) => { $('i', prog).style.width = `${Math.round(p * 100)}%`; });
+        const { message, command } = await upload(`/api/chats/${chatId}/messages`, fd, (p) => { $('i', prog).style.width = `${Math.round(p * 100)}%`; });
         prog.hidden = true;
         add([message]);
+        if (command) setTimeout(poll, 150); // the bot has already answered: fetch it now
+        else if (isGroup && st.group?.slowmode && !st.group.staff) { st.group.nextAt = Date.now() + st.group.slowmode * 1000; groupState(); }
         st.replyTo = null;
         st.files = [];
         showFiles();
@@ -328,6 +339,77 @@ function mountChat(host, chatId, { onBack, onActivity } = {}) {
       onActivity?.();
     } catch (err) { errToast(err); $('.progress', root).hidden = true; } finally { st.sending = false; }
   };
+
+  // ---------- group: who may write, slow mode, admin "/" command menu
+  const slowEl = $('.cmp-slow', root);
+  let slowT;
+  function groupState() {
+    if (!isGroup || !st.group) return;
+    const g = st.group;
+    const blockedEl = $('.cmp-blocked', root);
+    const reason = g.staff ? '' : g.banned ? '⛔ You are banned from writing in this group.'
+      : g.mutedUntil > Date.now() ? `🔇 You are muted until ${new Date(g.mutedUntil).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' })}.`
+        : g.locked ? '🔒 The group is locked. Only admins can write right now.' : '';
+    blockedEl.textContent = reason;
+    blockedEl.hidden = !reason;
+    form.hidden = !!reason;
+    clearTimeout(slowT);
+    const tick = () => {
+      const left = Math.ceil(((g.nextAt || 0) - Date.now()) / 1000);
+      if (!g.staff && g.slowmode && !reason) {
+        slowEl.hidden = false;
+        slowEl.textContent = left > 0 ? `🐢 Slow mode: you can write again in ${left} s` : `🐢 Slow mode: one message every ${g.slowmode} s`;
+        if (left > 0) slowT = setTimeout(tick, 1000);
+      } else if (g.staff && (g.locked || g.slowmode)) {
+        slowEl.hidden = false;
+        slowEl.textContent = [g.locked ? '🔒 Locked for members' : '', g.slowmode ? `🐢 Slow mode ${g.slowmode} s` : ''].filter(Boolean).join(' · ') + ' (admins are not limited)';
+      } else slowEl.hidden = true;
+    };
+    tick();
+  }
+
+  const cmdMenu = $('.cmd-menu', root);
+  let commands = null;
+  let cmdSel = 0;
+  let cmdList = [];
+  async function loadCommands() {
+    if (commands || !st.group?.staff) return commands;
+    try { ({ commands } = await api('/api/group/commands')); } catch { commands = []; }
+    return commands;
+  }
+  function hideCmds() { cmdMenu.hidden = true; cmdList = []; }
+  function drawCmds() {
+    cmdMenu.innerHTML = `<div class="cmd-head">🛡️ Admin commands · only admins see this</div>${cmdList.map((c, i) => `<button type="button" class="cmd ${i === cmdSel ? 'on' : ''}" data-i="${i}" role="option">
+      <b>/${esc(c.cmd)}</b>${c.args ? `<i>${esc(c.args)}</i>` : ''}<span>${esc(c.desc)}</span></button>`).join('')}`;
+    cmdMenu.hidden = !cmdList.length;
+    $('.cmd.on', cmdMenu)?.scrollIntoView({ block: 'nearest' });
+  }
+  async function updateCmds() {
+    const v = ta.value;
+    if (!isGroup || !st.group?.staff || !/^\/\w*$/.test(v)) { hideCmds(); return; }
+    const all = await loadCommands();
+    const q = v.slice(1).toLowerCase();
+    cmdList = (all || []).filter((c) => c.cmd.startsWith(q)).slice(0, 30);
+    cmdSel = Math.min(cmdSel, Math.max(0, cmdList.length - 1));
+    drawCmds();
+  }
+  function pickCmd(c) {
+    ta.value = `/${c.cmd}${c.args ? ' ' : ''}`;
+    hideCmds();
+    fit();
+    ta.focus();
+    if (!c.args) form.requestSubmit();
+  }
+  cmdMenu.addEventListener('pointerdown', (e) => e.preventDefault());
+  cmdMenu.onclick = (e) => { const b = e.target.closest('.cmd'); if (b) pickCmd(cmdList[Number(b.dataset.i)]); };
+  ta.addEventListener('input', updateCmds);
+  ta.addEventListener('keydown', (e) => {
+    if (cmdMenu.hidden || !cmdList.length) return;
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); e.stopImmediatePropagation(); cmdSel = (cmdSel + (e.key === 'ArrowDown' ? 1 : cmdList.length - 1)) % cmdList.length; drawCmds(); }
+    else if (e.key === 'Tab' || (e.key === 'Enter' && !e.shiftKey)) { e.preventDefault(); e.stopImmediatePropagation(); pickCmd(cmdList[cmdSel]); }
+    else if (e.key === 'Escape') { e.stopImmediatePropagation(); hideCmds(); }
+  }, true);
+  ta.addEventListener('blur', () => setTimeout(hideCmds, 150));
 
   function startEdit(id) {
     const m = st.msgs.get(id);
@@ -366,12 +448,12 @@ function mountChat(host, chatId, { onBack, onActivity } = {}) {
     }
     if (e.target.closest('a, .m-file')) return;
     if (!e.target.closest('.bubble')) return;
-    const canDelete = m.mine || (isGroup && state.me.role === 'admin');
+    const canDelete = m.mine || (isGroup && !!st.group?.staff);
     const menu = openMenu({ x: e.clientX, y: e.clientY }, [
       { label: 'Reply', icon: 'reply', onClick: () => { st.replyTo = id; st.editing = null; setBar(); ta.focus(); } },
       m.body ? { label: 'Copy text', icon: 'copy', onClick: () => copyText(m.body) } : null,
       m.mine && (m.body || !m.files.length) ? { label: 'Edit', icon: 'edit', onClick: () => startEdit(id) } : null,
-      !isGroup || state.me.role === 'admin' ? { label: st.pinned?.id === id ? 'Unpin' : 'Pin message', icon: 'pin', onClick: () => setPin(st.pinned?.id === id ? null : id) } : null,
+      (!isGroup || st.group?.staff) && !m.visibleTo ? { label: st.pinned?.id === id ? 'Unpin' : 'Pin message', icon: 'pin', onClick: () => setPin(st.pinned?.id === id ? null : id) } : null,
       !isSaved ? { label: 'Save to Saved Messages', icon: 'bookmark', onClick: async () => {
         if (!m.body) { toast('Only text can be forwarded to Saved for now', 'error'); return; }
         try {

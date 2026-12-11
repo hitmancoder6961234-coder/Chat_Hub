@@ -164,6 +164,11 @@ export function avatar(u, size = 40) {
 export const roleBadge = (u) => (u?.role === 'admin' ? '<span class="badge-role admin" title="Admin">ADMIN</span>'
   : u?.role === 'editor' ? '<span class="badge-role editor" title="News editor">EDITOR</span>' : '');
 
+// Group chat badge: 👑 owner, ⭐ admin, BOT.
+export const groupBadge = (u) => (u?.groupRole === 'owner' ? '<span class="badge-role owner" title="Group owner">👑 OWNER</span>'
+  : u?.groupRole === 'admin' ? '<span class="badge-role gadmin" title="Group admin">⭐ ADMIN</span>'
+    : u?.groupRole === 'bot' ? '<span class="badge-role bot" title="Automated assistant">BOT</span>' : '');
+
 export const FILE_ICON = { image: '🖼️', pdf: '📕', doc: '📄', slide: '📊', sheet: '📗', archive: '🗜️', code: '💻' };
 
 const P = {

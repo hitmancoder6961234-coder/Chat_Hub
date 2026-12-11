@@ -16,6 +16,13 @@ A website and installable app for a college crew to share **notes, blogs and cam
 | **Nexus Stats** | Community dashboard: members online, posts, activity over 14 days, storage by file type, top tags and contributors, plus live system diagnostics. |
 | **Settings** | Profile, username, theme, accent colour, text size, wallpapers per section, privacy, password, devices, notifications, install app, and member roles (admin). |
 
+### New in 1.3
+
+- **Group owner and admins, plus Nexus Bot** (Telegram-style). 👑 The owner is the site's first admin. The owner can `/promote` members to ⭐ group admins (site admins are always group admins).
+- **Admin-only bot commands:** typing `/` in the Group opens the command menu for admins only. Commands are stored as *admins only*, and the bot's info answers are visible *only to you*. Members see neither, only public results such as "@x was muted".
+- **Commands:** `/help` `/stats` `/whois` `/admins` · `/mute` `/unmute` `/warn` (3 = 1 h mute) `/unwarn` `/ban` `/unban` · `/del` `/purge N` `/pin` `/unpin` `/announce` · `/lock` `/unlock` `/slowmode` `/rules` `/welcome` · owner: `/promote` `/demote`.
+- Members who are muted, banned or locked out see why instead of the message box. Slow mode shows a countdown.
+
 ### New in 1.2
 
 - **Sections in priority order:** Notes → News → Blogs → Group → Private. The app opens on Notes.
@@ -135,6 +142,7 @@ server/secret.js   memory-only relay for end-to-end encrypted secret chats
 server/db.js       SQLite schema (node:sqlite, no native packages)
 server/names.js    random technical handle generator
 server/google.js   "Continue with Google" (OpenID Connect + PKCE, no Google script in the page)
+server/groupbot.js group owner/admins + Nexus Bot commands
 server/seed.js     example content for a new database (SEED_DEMO=0 turns it off)
 public/            the whole frontend (no build step): index.html, css/, js/, sw.js, manifest, icons
 ```

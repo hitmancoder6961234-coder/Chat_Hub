@@ -10,6 +10,7 @@ import { randomName, usernameProblem } from './names.js';
 import { mountSecret } from './secret.js';
 import { seedDemo, demoUserIds } from './seed.js';
 import { mountGoogle } from './google.js';
+import { mountGroupBot } from './groupbot.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(__dirname, '..');
@@ -94,13 +95,24 @@ function publicUser(u, viewer) {
     avatar: u.avatar_file || null,
     seed: u.avatar_seed,
     role: u.role,
+    groupRole: groupRoleOf(u.bot, u.group_role, u.role),
+    bot: !!u.bot,
     online: showSeen ? now() - u.last_seen < ONLINE_MS : null,
     lastSeen: showSeen ? u.last_seen : null,
     joined: u.created_at,
   };
 }
+// Group chat role shown as a badge: owner / admin / bot (members have none).
+function groupRoleOf(bot, groupRole, role) {
+  if (bot) return 'bot';
+  if (groupRole === 'owner') return 'owner';
+  if (groupRole === 'admin' || role === 'admin') return 'admin';
+  return null;
+}
 function authorOf(row) {
   return {
+    groupRole: groupRoleOf(row.a_bot, row.a_group_role, row.a_role),
+    bot: !!row.a_bot,
     id: row.user_id,
     username: row.a_username,
     displayName: row.a_display_name,
@@ -110,7 +122,7 @@ function authorOf(row) {
   };
 }
 const AUTHOR_COLS = `u.username AS a_username, u.display_name AS a_display_name, u.avatar_file AS a_avatar_file,
-  u.avatar_seed AS a_avatar_seed, u.role AS a_role`;
+  u.avatar_seed AS a_avatar_seed, u.role AS a_role, u.group_role AS a_group_role, u.bot AS a_bot`;
 
 function fileShape(f) {
   return { id: f.id, name: f.orig_name, mime: f.mime, kind: f.fkind, size: f.size, url: `/files/${f.id}/${encodeURIComponent(f.orig_name)}` };
@@ -186,6 +198,7 @@ function decorateMessages(rows, viewer) {
     reactions: reacts.get(r.id),
     files: files.get(r.id),
     mine: r.user_id === viewer.id,
+    visibleTo: r.visible_to === 'staff' ? 'staff' : r.visible_to ? 'me' : null,
   }));
 }
 
@@ -340,6 +353,16 @@ app.use('/api', (req, _res, next) => {
 
 const requireUser = (req, _res, next) => { if (!req.user) fail(401, 'Please log in.'); next(); };
 const requireAdmin = (req, _res, next) => { if (req.user?.role !== 'admin') fail(403, 'Admins only.'); next(); };
+
+// Deletes one chat message with its files, reactions and pin (used by the delete button and the bot).
+function deleteMessage(m) {
+  deleteFileRows('message_id = ?', m.id);
+  run(`DELETE FROM reactions WHERE target_type = 'msg' AND target_id = ?`, m.id);
+  run('DELETE FROM messages WHERE id = ?', m.id);
+  run('DELETE FROM chat_pins WHERE message_id = ?', m.id);
+  run('INSERT OR REPLACE INTO deleted_messages (message_id, chat_key, deleted_at) VALUES (?,?,?)', m.id, m.chat_key, now());
+}
+const gb = mountGroupBot(app, { db, one, all, run, now, fail, requireUser, hashPassword, deleteMessage });
 const canPostNews = (u) => u.role === 'admin' || u.role === 'editor';
 
 // ---------------------------------------------------------------- names + auth
@@ -384,7 +407,9 @@ app.post('/api/auth/signup', (req, res) => {
     isFirst ? 'admin' : 'member', now(), now());
   startSession(req, res, Number(info.lastInsertRowid));
   const u = one('SELECT * FROM users WHERE id = ?', info.lastInsertRowid);
-  res.json({ user: meShape(u), recoveryCode: code });
+  gb.ensureOwner();
+  gb.onJoin(u);
+  res.json({ user: meShape(one('SELECT * FROM users WHERE id = ?', u.id)), recoveryCode: code });
 });
 
 app.post('/api/auth/login', (req, res) => {
@@ -471,6 +496,7 @@ app.delete('/api/me/avatar', requireUser, (req, res) => {
 mountGoogle(app, {
   one, run, fail, limit, requireUser, startSession, readCookie, randomName, usernameProblem, str, hashPassword, meShape,
   secureCookie: (req) => COOKIE_SECURE || req.secure,
+  onJoin: (u) => { gb.ensureOwner(); gb.onJoin(u); },
 });
 
 app.post('/api/me/password', requireUser, (req, res) => {
@@ -538,7 +564,7 @@ app.get('/api/users/:username', requireUser, (req, res) => {
   res.json({ user: { ...publicUser(u, req.user), acceptsDm: u.dm_privacy === 'everyone' || u.id === req.user.id }, counts });
 });
 app.get('/api/admin/users', requireUser, requireAdmin, (req, res) => {
-  res.json({ users: all('SELECT * FROM users ORDER BY created_at').map((u) => publicUser(u, req.user)) });
+  res.json({ users: all('SELECT * FROM users WHERE bot = 0 ORDER BY created_at').map((u) => publicUser(u, req.user)) });
 });
 app.patch('/api/admin/users/:id', requireUser, requireAdmin, (req, res) => {
   const role = req.body?.role;
@@ -802,9 +828,10 @@ const MSG_SELECT = `SELECT m.*, ${AUTHOR_COLS} FROM messages m JOIN users u ON u
 
 app.get('/api/chats', requireUser, (req, res) => {
   const uid = req.user.id;
-  const lastOf = (key) => one(`${MSG_SELECT} WHERE m.chat_key = ? ORDER BY m.id DESC LIMIT 1`, key);
-  const unread = (key) => one(`SELECT COUNT(*) AS n FROM messages WHERE chat_key = ? AND user_id != ?
-                                AND id > COALESCE((SELECT last_id FROM chat_reads WHERE user_id = ? AND chat_key = ?), 0)`, key, uid, uid, key).n;
+  const vis = gb.visibleSql(req.user);
+  const lastOf = (key) => one(`${MSG_SELECT} WHERE m.chat_key = ? AND ${vis} ORDER BY m.id DESC LIMIT 1`, key);
+  const unread = (key) => one(`SELECT COUNT(*) AS n FROM messages m WHERE m.chat_key = ? AND m.user_id != ? AND ${vis}
+                                AND m.id > COALESCE((SELECT last_id FROM chat_reads WHERE user_id = ? AND chat_key = ?), 0)`, key, uid, uid, key).n;
   const preview = (m) => (m ? { body: m.body, author: m.a_display_name, mine: m.user_id === uid, at: m.created_at,
     hasFile: !!one('SELECT 1 FROM files WHERE message_id = ?', m.id) } : null);
   const dmKeys = all(`SELECT chat_key, MAX(id) AS last FROM messages WHERE chat_key LIKE ? OR chat_key LIKE ? GROUP BY chat_key ORDER BY last DESC LIMIT 100`,
@@ -815,7 +842,7 @@ app.get('/api/chats', requireUser, (req, res) => {
     return other ? { id: `dm-${other.id}`, peer: publicUser(other, req.user), last: preview(lastOf(key)), unread: unread(key) } : null;
   }).filter(Boolean);
   res.json({
-    group: { id: 'group', last: preview(lastOf('group')), unread: unread('group'), members: one('SELECT COUNT(*) AS n FROM users').n },
+    group: { id: 'group', last: preview(lastOf('group')), unread: unread('group'), members: one('SELECT COUNT(*) AS n FROM users WHERE bot = 0').n },
     saved: { id: 'saved', last: preview(lastOf(`saved:${uid}`)) },
     dms,
   });
@@ -826,8 +853,9 @@ app.get('/api/chats/:chat/messages', requireUser, (req, res) => {
   const after = intOrNull(req.query.after);
   const before = intOrNull(req.query.before);
   let rows;
-  if (after) rows = all(`${MSG_SELECT} WHERE m.chat_key = ? AND m.id > ? ORDER BY m.id LIMIT 200`, key, after);
-  else rows = all(`${MSG_SELECT} WHERE m.chat_key = ? ${before ? 'AND m.id < ?' : ''} ORDER BY m.id DESC LIMIT 50`, key, ...(before ? [before] : [])).reverse();
+  const vis = gb.visibleSql(req.user);
+  if (after) rows = all(`${MSG_SELECT} WHERE m.chat_key = ? AND ${vis} AND m.id > ? ORDER BY m.id LIMIT 200`, key, after);
+  else rows = all(`${MSG_SELECT} WHERE m.chat_key = ? AND ${vis} ${before ? 'AND m.id < ?' : ''} ORDER BY m.id DESC LIMIT 50`, key, ...(before ? [before] : [])).reverse();
   let peer = null;
   const m = /^dm-(\d+)$/.exec(req.params.chat);
   if (m && key.startsWith('dm:')) {
@@ -837,7 +865,7 @@ app.get('/api/chats/:chat/messages', requireUser, (req, res) => {
   // Edits and deletions since the client's last poll.
   let changed = [];
   const since = intOrNull(req.query.since);
-  if (since) changed = decorateMessages(all(`${MSG_SELECT} WHERE m.chat_key = ? AND m.edited_at > ?`, key, since), req.user);
+  if (since) changed = decorateMessages(all(`${MSG_SELECT} WHERE m.chat_key = ? AND ${vis} AND m.edited_at > ?`, key, since), req.user);
   const deleted = since ? all('SELECT message_id FROM deleted_messages WHERE chat_key = ? AND deleted_at > ?', key, since).map((r) => r.message_id) : [];
   // Read receipts: how far the other person has read (private chats only).
   let peerRead = 0;
@@ -848,6 +876,7 @@ app.get('/api/chats/:chat/messages', requireUser, (req, res) => {
   res.json({
     messages: decorateMessages(rows, req.user), peer, changed, deleted, serverTime: now(), more: !after && rows.length === 50,
     pinned: pinnedOf(key), typing: typingIn(key, req.user.id), peerRead,
+    group: key === 'group' ? gb.stateFor(req.user) : null,
   });
 });
 
@@ -883,11 +912,11 @@ app.post('/api/chats/:chat/typing', requireUser, (req, res) => {
 // Pin a message at the top of a chat. Group: admins only. Private / saved: either person.
 app.post('/api/chats/:chat/pin', requireUser, (req, res) => {
   const key = chatKeyFor(req.user, req.params.chat);
-  if (key === 'group' && req.user.role !== 'admin') fail(403, 'Only admins can pin messages in the group.');
+  if (key === 'group' && !gb.isStaff(req.user)) fail(403, 'Only admins can pin messages in the group.');
   const mid = intOrNull(req.body?.messageId);
   if (!mid) run('DELETE FROM chat_pins WHERE chat_key = ?', key);
   else {
-    if (!one('SELECT 1 FROM messages WHERE id = ? AND chat_key = ?', mid, key)) fail(404, 'Message not found.');
+    if (!one('SELECT 1 FROM messages WHERE id = ? AND chat_key = ? AND visible_to IS NULL', mid, key)) fail(404, 'Message not found.');
     run(`INSERT INTO chat_pins (chat_key, message_id, pinned_by, pinned_at) VALUES (?,?,?,?)
          ON CONFLICT(chat_key) DO UPDATE SET message_id = excluded.message_id, pinned_by = excluded.pinned_by, pinned_at = excluded.pinned_at`,
     key, mid, req.user.id, now());
@@ -908,9 +937,22 @@ app.post('/api/chats/:chat/messages', requireUser, uploadAny.array('files', 10),
     const body = str(req.body?.body, 4000, { name: 'Message' });
     if (!body && !(req.files || []).length) fail(400, 'Message is empty.');
     let replyTo = intOrNull(req.body?.replyTo);
-    if (replyTo && !one('SELECT 1 FROM messages WHERE id = ? AND chat_key = ?', replyTo, key)) replyTo = null;
+    if (replyTo && !one(`SELECT 1 FROM messages m WHERE m.id = ? AND m.chat_key = ? AND ${gb.visibleSql(req.user)}`, replyTo, key)) replyTo = null;
+    if (key === 'group') {
+      // Admin bot commands: stored for admins only and answered by Nexus Bot.
+      if (!(req.files || []).length) {
+        const cmdId = gb.handle(req.user, body, replyTo);
+        if (cmdId) {
+          run(`INSERT INTO chat_reads (user_id, chat_key, last_id) VALUES (?,?,?)
+               ON CONFLICT(user_id, chat_key) DO UPDATE SET last_id = MAX(last_id, excluded.last_id)`, req.user.id, key, cmdId);
+          return res.json({ message: decorateMessages([one(`${MSG_SELECT} WHERE m.id = ?`, cmdId)], req.user)[0], command: true });
+        }
+      }
+      gb.checkCanWrite(req.user);
+    }
     const info = run('INSERT INTO messages (chat_key, user_id, body, reply_to, created_at) VALUES (?,?,?,?,?)', key, req.user.id, body, replyTo, now());
     const id = Number(info.lastInsertRowid);
+    if (key === 'group') gb.afterWrite(req.user);
     saveFiles(req.files, req.user.id, 'message', { messageId: id });
     typing.get(key)?.delete(req.user.id);
     run(`INSERT INTO chat_reads (user_id, chat_key, last_id) VALUES (?,?,?)
@@ -930,12 +972,8 @@ app.patch('/api/messages/:id', requireUser, (req, res) => {
 app.delete('/api/messages/:id', requireUser, (req, res) => {
   const m = one('SELECT * FROM messages WHERE id = ?', Number(req.params.id));
   if (!m) return res.json({ ok: true });
-  if (m.user_id !== req.user.id && !(req.user.role === 'admin' && m.chat_key === 'group')) fail(403, 'Not allowed.');
-  deleteFileRows('message_id = ?', m.id);
-  run(`DELETE FROM reactions WHERE target_type = 'msg' AND target_id = ?`, m.id);
-  run('DELETE FROM messages WHERE id = ?', m.id);
-  run('DELETE FROM chat_pins WHERE message_id = ?', m.id);
-  run('INSERT OR REPLACE INTO deleted_messages (message_id, chat_key, deleted_at) VALUES (?,?,?)', m.id, m.chat_key, now());
+  if (m.user_id !== req.user.id && !(gb.isStaff(req.user) && m.chat_key === 'group')) fail(403, 'Not allowed.');
+  deleteMessage(m);
   res.json({ ok: true });
 });
 
@@ -950,11 +988,11 @@ app.post('/api/chats/:chat/read', requireUser, (req, res) => {
 // Lightweight poll for badges and notifications.
 app.get('/api/ping', requireUser, (req, res) => {
   const uid = req.user.id;
-  const unreadIn = (where, ...a) => one(`SELECT COUNT(*) AS n FROM messages m WHERE ${where} AND m.user_id != ?
+  const unreadIn = (where, ...a) => one(`SELECT COUNT(*) AS n FROM messages m WHERE ${where} AND ${gb.visibleSql(req.user)} AND m.user_id != ?
       AND m.id > COALESCE((SELECT last_id FROM chat_reads r WHERE r.user_id = ? AND r.chat_key = m.chat_key), 0)`, ...a, uid, uid).n;
   const latest = (kind) => one('SELECT MAX(id) AS id FROM posts WHERE kind = ?', kind).id || 0;
   const newest = one(`SELECT m.id, m.chat_key, m.body, u.display_name FROM messages m JOIN users u ON u.id = m.user_id
-                       WHERE (m.chat_key = 'group' OR m.chat_key LIKE ? OR m.chat_key LIKE ?) AND m.user_id != ?
+                       WHERE (m.chat_key = 'group' OR m.chat_key LIKE ? OR m.chat_key LIKE ?) AND ${gb.visibleSql(req.user)} AND m.user_id != ?
                        ORDER BY m.id DESC LIMIT 1`, `dm:${uid}:%`, `dm:%:${uid}`, uid);
   res.json({
     unread: {
@@ -1015,7 +1053,7 @@ app.get('/api/search', requireUser, (req, res) => {
     : [];
   let msgs = [];
   if ((!scope || scope === 'chats') && !ops.type) {
-    const w = [`(m.chat_key = 'group' OR m.chat_key = ? OR m.chat_key LIKE ? OR m.chat_key LIKE ?)`]; const a = [`saved:${uid}`, `dm:${uid}:%`, `dm:%:${uid}`];
+    const w = [`(m.chat_key = 'group' OR m.chat_key = ? OR m.chat_key LIKE ? OR m.chat_key LIKE ?)`, gb.visibleSql(req.user)]; const a = [`saved:${uid}`, `dm:${uid}:%`, `dm:%:${uid}`];
     if (text) { w.push('m.body LIKE ?'); a.push(q); }
     if (author) { w.push('m.user_id = ?'); a.push(author.id); }
     msgs = all(`${MSG_SELECT} WHERE ${w.join(' AND ')} ORDER BY m.id DESC LIMIT 30`, ...a);
