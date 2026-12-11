@@ -144,7 +144,7 @@ export function renderFeed(el, kind) {
   const k = KIND[kind];
   const st = { category: '', ftype: '', q: '', before: null, offset: 0, sort: local.get(`sort:${kind}`, 'latest'), more: false, loading: false, map: new Map() };
   el.innerHTML = `<div class="page">
-    <header class="page-head glass">
+    <header class="page-head glass feed-head">
       <div class="ph-title">${icon(k.icon, 28)}<div><h1>${k.title}</h1><p>${k.sub}</p></div></div>
       <div class="ph-actions">
         <button class="icon-btn" data-wp title="Wallpaper for this section">${icon('wallpaper')}</button>

@@ -25,6 +25,7 @@ function mountChat(host, chatId, { onBack, onActivity } = {}) {
       <div class="ch-av"></div>
       <div class="ch-title"><b></b><small></small></div>
       ${!isGroup && !isSaved ? `<button class="icon-btn" data-secret title="Start a secret chat (end-to-end encrypted, nothing saved)">${icon('lock')}</button>` : ''}
+      ${isGroup ? `<button class="icon-btn console-btn" data-console hidden title="Admin console (only admins see it)" aria-pressed="false">${icon('terminal')}</button>` : ''}
       <button class="icon-btn" data-wp title="Wallpaper">${icon('wallpaper')}</button>
     </header>
     <button class="pin-bar glass" hidden></button>
@@ -42,6 +43,7 @@ function mountChat(host, chatId, { onBack, onActivity } = {}) {
       <div class="cmp-slow" hidden></div>
       <form class="cmp">
         <label class="icon-btn attach" title="Attach files">${icon('attach')}<input type="file" multiple hidden></label>
+        <span class="term-prompt" aria-hidden="true"></span>
         <textarea rows="1" maxlength="4000" placeholder="${isSaved ? 'Save a note, link or file…' : 'Message'}"></textarea>
         <button class="icon-btn send" type="submit" aria-label="Send">${icon('send')}</button>
       </form>
@@ -120,6 +122,17 @@ function mountChat(host, chatId, { onBack, onActivity } = {}) {
     const imgs = m.files.filter((f) => f.kind === 'image');
     const others = m.files.filter((f) => f.kind !== 'image');
     const onlyEmoji = !m.files.length && /^(\p{Extended_Pictographic}|‍|️|\s){1,8}$/u.test(m.body) && m.body.trim().length <= 16;
+    // Admin console: commands and the bot's private answers look like a Linux terminal.
+    if (isGroup && ((m.visibleTo === 'staff' && m.body.startsWith('/')) || (m.author.bot && m.visibleTo === 'me'))) {
+      const isCmd = !m.author.bot;
+      return `<div class="msg term-msg ${isCmd ? 'term-cmd' : 'term-out'} ${m.mine ? 'out' : 'in'}" data-mid="${m.id}"><div class="m-col">
+        <div class="bubble term">
+          ${isCmd ? `<div class="term-bar"><i></i><i></i><i></i><span>nexus — admin console</span><em>🛡️ admins only</em></div>` : ''}
+          <div class="term-body">${isCmd
+            ? `<span class="term-user">${esc(m.author.username)}@nexus</span>:<span class="term-path">~</span>$ <span class="term-cmdtext">${esc(m.body)}</span>`
+            : `<div class="term-res md">${md(m.body)}</div><div class="term-meta">nexus-bot · only you can see this · ${clock(m.createdAt)}</div>`}</div>
+        </div></div></div>`;
+    }
     const visTag = m.visibleTo === 'staff' ? '<span class="vis-tag staff" title="Only the owner and admins can see this">🛡️ admins only</span>'
       : m.visibleTo === 'me' ? '<span class="vis-tag me" title="Nobody else can see this">👁️ only you</span>' : '';
     return `<div class="msg ${m.mine ? 'out' : 'in'} ${first ? 'first' : ''} ${last ? 'last' : ''} ${m.author.bot ? 'from-bot' : ''} ${m.visibleTo ? 'vis-' + m.visibleTo : ''}" data-mid="${m.id}">
@@ -305,8 +318,9 @@ function mountChat(host, chatId, { onBack, onActivity } = {}) {
   form.onsubmit = async (e) => {
     e.preventDefault();
     if (st.sending) return;
-    const body = ta.value.trim();
+    let body = ta.value.trim();
     if (!body && !st.files.length) return;
+    if (isGroup && st.console && st.group?.staff && body && !body.startsWith('/') && !st.editing) body = `/${body}`;
     st.sending = true;
     try {
       if (st.editing) {
@@ -330,6 +344,7 @@ function mountChat(host, chatId, { onBack, onActivity } = {}) {
         showFiles();
       }
       ta.value = '';
+      termMode();
       localStorage.removeItem(`nn:${draftKey}`);
       lastTyping = 0;
       fit();
@@ -350,6 +365,7 @@ function mountChat(host, chatId, { onBack, onActivity } = {}) {
     const reason = g.staff ? '' : g.banned ? '⛔ You are banned from writing in this group.'
       : g.mutedUntil > Date.now() ? `🔇 You are muted until ${new Date(g.mutedUntil).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' })}.`
         : g.locked ? '🔒 The group is locked. Only admins can write right now.' : '';
+    termMode();
     blockedEl.textContent = reason;
     blockedEl.hidden = !reason;
     form.hidden = !!reason;
@@ -367,6 +383,28 @@ function mountChat(host, chatId, { onBack, onActivity } = {}) {
     };
     tick();
   }
+
+  // Console mode: the message box becomes a terminal prompt "username@nexus:~$" (admins only).
+  const consoleBtn = $('[data-console]', root);
+  const promptEl = $('.term-prompt', form);
+  st.console = isGroup && local.get('console:group', false);
+  function termMode() {
+    const on = isGroup && !!st.group?.staff && (st.console || ta.value.startsWith('/'));
+    form.classList.toggle('term-mode', on);
+    promptEl.textContent = on ? `${state.me.username}@nexus:~$` : '';
+    ta.placeholder = on ? (st.console ? 'mute @user 10m · ban @user · help' : '') : (isSaved ? 'Save a note, link or file…' : 'Message');
+    if (consoleBtn) { consoleBtn.hidden = !st.group?.staff; consoleBtn.classList.toggle('on', !!st.console); consoleBtn.setAttribute('aria-pressed', String(!!st.console)); }
+  }
+  if (consoleBtn) {
+    consoleBtn.onclick = () => {
+      st.console = !st.console;
+      local.set('console:group', st.console);
+      termMode();
+      ta.focus();
+      toast(st.console ? 'Admin console on: type commands without "/"' : 'Admin console off');
+    };
+  }
+  ta.addEventListener('input', termMode);
 
   const cmdMenu = $('.cmd-menu', root);
   let commands = null;
@@ -386,9 +424,9 @@ function mountChat(host, chatId, { onBack, onActivity } = {}) {
   }
   async function updateCmds() {
     const v = ta.value;
-    if (!isGroup || !st.group?.staff || !/^\/\w*$/.test(v)) { hideCmds(); return; }
+    if (!isGroup || !st.group?.staff || !(/^\/\w*$/.test(v) || (st.console && /^\w+$/.test(v)))) { hideCmds(); return; }
     const all = await loadCommands();
-    const q = v.slice(1).toLowerCase();
+    const q = v.replace(/^\//, '').toLowerCase();
     cmdList = (all || []).filter((c) => c.cmd.startsWith(q)).slice(0, 30);
     cmdSel = Math.min(cmdSel, Math.max(0, cmdList.length - 1));
     drawCmds();

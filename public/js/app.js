@@ -1,4 +1,5 @@
 // App shell: boot, navigation, routing, theme, badges, notifications, install prompt.
+import './fit.js'; // first: keeps the phone layout even in Chrome's "Desktop site" mode
 import { api } from './api.js';
 import { state, prefs, setMe } from './store.js';
 import { $, $$, esc, icon, avatar, toast, local, closeMenu } from './ui.js';
@@ -58,7 +59,7 @@ function shell() {
       <a class="side-me" href="#/settings"><span class="side-av">${avatar(me, 38)}</span><span><b class="me-name">${esc(me.displayName)}</b><small class="me-user">@${esc(me.username)}</small></span></a>
     </aside>
     <header class="topbar glass">
-      <a class="brand" href="#/notes"><span class="logo"></span><span>Note<b>Nexus</b></span></a>
+      <a class="tb-brand" href="#/notes" aria-label="NoteNexus home"><span class="logo"></span><h1 class="tb-title">Notes</h1></a>
       <div class="tb-actions">
         <button class="icon-btn tb-install" hidden title="Install app">${icon('install')}</button>
         <span class="hud tb-hud tech-only"><i class="hud-dot"></i><span class="hud-txt"></span></span>
@@ -113,6 +114,7 @@ function route() {
   old.replaceWith(view);
   view.className = '';
   document.body.classList.remove('in-chat');
+  document.body.classList.toggle('group-page', page === 'group'); // phones: the chat header replaces the top bar
   let section = 'default';
   let nav = page;
   let title = 'NoteNexus';
@@ -145,6 +147,8 @@ function route() {
       location.hash = '#/notes'; return;
   }
   document.title = `${title} · NoteNexus`;
+  const tbTitle = $('.tb-title');
+  if (tbTitle) tbTitle.textContent = title === 'NoteNexus' ? 'NoteNexus' : title;
   $$('[data-nav]').forEach((a) => a.classList.toggle('on', a.dataset.nav === nav));
   applyWallpaper(section);
 }
@@ -273,7 +277,21 @@ window.addEventListener('beforeinstallprompt', (e) => {
 });
 window.addEventListener('appinstalled', () => { state.installEvent = null; window.dispatchEvent(new Event('nn:install')); toast('NoteNexus installed 🎉'); });
 if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost' || location.hostname === '127.0.0.1')) {
-  navigator.serviceWorker.register('/sw.js').catch(() => {});
+  // A new version installs in the background; when it takes over, reload once so the new files are used
+  // right away (no "open the app twice" after an update). Never reloads while someone is typing.
+  const hadController = !!navigator.serviceWorker.controller;
+  let reloading = false;
+  navigator.serviceWorker.addEventListener('controllerchange', () => {
+    if (!hadController || reloading) return;
+    const busy = /INPUT|TEXTAREA/.test(document.activeElement?.tagName || '') && document.activeElement.value;
+    if (busy) { toast('NoteNexus was updated. It will refresh when you leave this screen.'); window.addEventListener('hashchange', () => location.reload(), { once: true }); return; }
+    reloading = true;
+    location.reload();
+  });
+  navigator.serviceWorker.register('/sw.js').then((reg) => {
+    // Check for updates whenever the app comes back to the screen.
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) reg.update().catch(() => {}); });
+  }).catch(() => {});
 }
 
 // Keyboard: Ctrl/⌘+K palette, "/" search, "?" help, "g" + letter to jump.

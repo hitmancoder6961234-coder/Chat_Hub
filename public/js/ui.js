@@ -45,14 +45,33 @@ export function md(text) {
     .replace(/\|\|([^|\n]+)\|\|/g, '<span class="spoiler" tabindex="0">$1</span>')
     .replace(/(^|[\s(])@([A-Za-z][A-Za-z0-9_]{4,31})/g, '$1<a class="mention" href="#/u/$2">@$2</a>')
     .replace(/(^|[\s(])#([a-z0-9_+-]{2,30})/gi, '$1<a class="hashtag" href="#/search?q=%23$2">#$2</a>');
-  s = s.split('\n').map((line) => {
-    if (/^#{1,3} /.test(line)) return `<strong class="md-h">${line.replace(/^#{1,3} /, '')}</strong>`;
-    if (/^[-*] /.test(line)) return `<span class="md-li">• ${line.slice(2)}</span>`;
-    if (/^\d{1,3}\. /.test(line)) return `<span class="md-li">${line}</span>`;
-    if (/^&gt; /.test(line)) return `<span class="md-quote">${line.slice(5)}</span>`;
-    return line;
-  }).join('<br>');
-  return s.replace(/\u0000(\d+)\u0000/g, (_m, i) => keep[Number(i)]).replace(/(<\/div>)<br>/g, '$1');
+  const lines = s.split('\n');
+  const out = [];
+  const cells = (row) => row.trim().replace(/^\|/, '').replace(/\|$/, '').split('|').map((c) => c.trim());
+  for (let i = 0; i < lines.length; i += 1) {
+    const line = lines[i];
+    // Tables: a "| a | b |" row followed by a "|---|---|" separator. They scroll sideways inside
+    // their own box, so they never make the page wider than the screen.
+    if (/^\s*\|.*\|\s*$/.test(line) && /^\s*\|?\s*:?-{2,}:?\s*(\|\s*:?-{2,}:?\s*)*\|?\s*$/.test(lines[i + 1] || '')) {
+      const head = cells(line);
+      const rows = [];
+      i += 2;
+      while (i < lines.length && /^\s*\|.*\|\s*$/.test(lines[i])) { rows.push(cells(lines[i])); i += 1; }
+      i -= 1;
+      out.push(stash(`<div class="md-table"><table><thead><tr>${head.map((c) => `<th>${c}</th>`).join('')}</tr></thead><tbody>${
+        rows.map((r) => `<tr>${head.map((_h, k) => `<td>${r[k] ?? ''}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`));
+      continue;
+    }
+    if (/^#{1,3} /.test(line)) out.push(`<strong class="md-h">${line.replace(/^#{1,3} /, '')}</strong>`);
+    else if (/^[-*] /.test(line)) out.push(`<span class="md-li">• ${line.slice(2)}</span>`);
+    else if (/^\d{1,3}\. /.test(line)) out.push(`<span class="md-li">${line}</span>`);
+    else if (/^&gt; /.test(line)) out.push(`<span class="md-quote">${line.slice(5)}</span>`);
+    else out.push(line);
+  }
+  s = out.join('<br>');
+  // Stashed parts can contain other stashed parts (a table cell with `code`), so restore until none are left.
+  for (let n = 0; n < 3 && /\u0000\d+\u0000/.test(s); n += 1) s = s.replace(/\u0000(\d+)\u0000/g, (_m, k) => keep[Number(k)]);
+  return s.replace(/(<\/div>)<br>/g, '$1');
 }
 
 // ---------------------------------------------------------------- code highlighting
@@ -369,7 +388,8 @@ export async function copyText(text) {
   try { await navigator.clipboard.writeText(text); toast('Copied'); } catch { toast('Could not copy', 'error'); }
 }
 
-export const isMobile = () => window.matchMedia('(max-width: 820px)').matches;
+// Phone layout? (Also true in Chrome's "Desktop site" mode on a phone; see fit.js.)
+export const isMobile = () => document.documentElement.dataset.forcedPhone === '1' || window.matchMedia('(max-width: 820px)').matches;
 
 // ---------------------------------------------------------------- show / hide password
 // Every password box in the app (login, sign-up, reset, change password, delete account…)

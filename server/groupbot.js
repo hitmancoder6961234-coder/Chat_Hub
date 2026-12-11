@@ -29,6 +29,7 @@ export const COMMANDS = [
   { cmd: 'lock', args: '', desc: 'Only admins can write', group: 'Group settings' },
   { cmd: 'unlock', args: '', desc: 'Everyone can write again', group: 'Group settings' },
   { cmd: 'slowmode', args: '30s|2m|off', desc: 'Members must wait between messages', group: 'Group settings' },
+  { cmd: 'antiflood', args: '6 10s 10m|off', desc: 'Auto-mute anyone who sends N messages within a short time (default: 6 in 10 s, muted 10 min)', group: 'Group settings' },
   { cmd: 'rules', args: '[text]', desc: 'Set the rules (with text) or post them (without)', group: 'Group settings' },
   { cmd: 'welcome', args: 'text|off', desc: 'Greeting the bot posts for every new member ({name} = their name)', group: 'Group settings' },
   { cmd: 'promote', args: '@user', desc: 'Make a member a group admin (owner only)', group: 'Owner' },
@@ -118,7 +119,25 @@ export function mountGroupBot(app, d) {
     const slow = Number(getSetting('slowmode', 0)) || 0;
     if (slow && now() - mod.last_msg_at < slow * 1000) fail(429, `Slow mode is on: wait ${Math.ceil((slow * 1000 - (now() - mod.last_msg_at)) / 1000)} s.`);
   }
-  function afterWrite(user) { if (!isStaff(user)) setMod(user.id, { last_msg_at: now() }); }
+  // Anti-flood: N messages within a few seconds = automatic mute (admins are never limited).
+  const FLOOD_DEFAULT = { count: 6, within: 10, mute: 600 };
+  const floodOf = () => { const f = getSetting('antiflood', FLOOD_DEFAULT); return f && f.count ? f : null; };
+  const recent = new Map(); // userId -> timestamps of their latest group messages (memory only)
+  function afterWrite(user) {
+    if (isStaff(user)) return;
+    setMod(user.id, { last_msg_at: now() });
+    const f = floodOf();
+    if (!f) return;
+    const t = now();
+    const list = (recent.get(user.id) || []).filter((x) => t - x < f.within * 1000);
+    list.push(t);
+    recent.set(user.id, list);
+    if (list.length >= f.count) {
+      recent.delete(user.id);
+      setMod(user.id, { muted_until: t + f.mute * 1000, reason: `flooding (${list.length} messages in ${f.within} s)` });
+      say(`🌊 **${user.display_name}** (@${user.username}) was muted for ${fmtDur(f.mute * 1000)}: ${list.length} messages in ${f.within} seconds. Please slow down.`);
+    }
+  }
 
   function onJoin(user) {
     const w = getSetting('welcome', '');
@@ -176,7 +195,8 @@ export function mountGroupBot(app, d) {
         const muted = one('SELECT COUNT(*) AS n FROM group_mod WHERE muted_until > ?', now()).n;
         const banned = one('SELECT COUNT(*) AS n FROM group_mod WHERE banned = 1').n;
         const slow = getSetting('slowmode', 0);
-        priv(`📊 **Group stats**\n- Members: **${members}** · active this week: **${active}**\n- Messages: **${today}** today · **${wk}** this week\n- Muted: ${muted} · banned: ${banned}\n- Locked: ${getSetting('locked', false) ? 'yes 🔒' : 'no'} · slow mode: ${slow ? `${slow} s` : 'off'}\n\n**Top this week**\n${top.length ? top.map((t, i) => `${i + 1}. @${t.username}: ${t.n}`).join('\n') : 'No messages yet.'}`);
+        const fl = floodOf();
+        priv(`📊 **Group stats**\n- Members: **${members}** · active this week: **${active}**\n- Messages: **${today}** today · **${wk}** this week\n- Muted: ${muted} · banned: ${banned}\n- Locked: ${getSetting('locked', false) ? 'yes 🔒' : 'no'} · slow mode: ${slow ? `${slow} s` : 'off'} · anti-flood: ${fl ? `${fl.count} in ${fl.within} s` : 'off'}\n\n**Top this week**\n${top.length ? top.map((t, i) => `${i + 1}. @${t.username}: ${t.n}`).join('\n') : 'No messages yet.'}`);
         break;
       }
       case 'whois': {
@@ -275,6 +295,24 @@ export function mountGroupBot(app, d) {
         if (!ms || ms > 3600_000) { priv('Use a value up to 1 hour, e.g. **/slowmode 30s** or **/slowmode 2m**, or **/slowmode off**.'); break; }
         setSetting('slowmode', Math.round(ms / 1000));
         pub(`🐢 Slow mode is on: members can send one message every ${fmtDur(ms)}.`);
+        break;
+      }
+      case 'antiflood': {
+        if (!words[0]) {
+          const f = floodOf();
+          priv(f ? `🌊 Anti-flood is **on**: ${f.count} messages within ${f.within} s = muted for ${fmtDur(f.mute * 1000)}.\nChange: **/antiflood 5 10s 30m** · turn off: **/antiflood off**` : '🌊 Anti-flood is **off**. Turn on: **/antiflood 6 10s 10m**');
+          break;
+        }
+        if (/^(off|0)$/i.test(words[0])) { setSetting('antiflood', { count: 0 }); pub('🌊 Anti-flood is off.'); break; }
+        const count = Number(words[0]);
+        const within = parseDur(words[1] || '10s', 0);
+        const mute = parseDur(words[2] || '10m', 0);
+        if (!Number.isInteger(count) || count < 3 || count > 30 || !within || within > 120_000 || !mute) {
+          priv('Use: **/antiflood COUNT WITHIN MUTE**, e.g. **/antiflood 6 10s 10m** (count 3-30, within up to 2m), or **/antiflood off**.');
+          break;
+        }
+        setSetting('antiflood', { count, within: Math.round(within / 1000), mute: Math.round(mute / 1000) });
+        pub(`🌊 Anti-flood: ${count} messages within ${Math.round(within / 1000)} s = muted for ${fmtDur(mute)}.`);
         break;
       }
       case 'rules': {

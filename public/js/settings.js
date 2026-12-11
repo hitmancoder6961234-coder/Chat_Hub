@@ -71,7 +71,7 @@ export function renderSettings(el) {
       <button class="set-row" data-a="install">${icon('install')}<span>${standalone ? 'App installed ✓' : 'Install NoteNexus app'}</span><em>${standalone ? '' : 'Android · iPhone · Windows · Mac'}</em></button>
       ${me.role === 'admin' ? `<button class="set-row" data-a="members">${icon('crown')}<span>Members & roles</span><em>admin</em></button>
       <button class="set-row demo-row" data-a="demo" hidden>${icon('trash')}<span>Remove example content <small>Deletes the demo members and every example blog, note, news post and group message.</small></span><em class="demo-n"></em></button>` : ''}
-      <div class="set-row static">${icon('notes')}<span>NoteNexus 1.3 <small>Your role: ${me.role === 'admin' ? 'Admin' : me.role === 'editor' ? 'News editor' : 'Member'}</small></span></div>
+      <div class="set-row static">${icon('notes')}<span>NoteNexus 1.4 <small>Your role: ${me.role === 'admin' ? 'Admin' : me.role === 'editor' ? 'News editor' : 'Member'}</small></span></div>
     </section>
 
     <button class="btn danger block logout" data-a="logout">${icon('logout', 18)} Log out</button>

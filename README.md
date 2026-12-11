@@ -16,6 +16,14 @@ A website and installable app for a college crew to share **notes, blogs and cam
 | **Nexus Stats** | Community dashboard: members online, posts, activity over 14 days, storage by file type, top tags and contributors, plus live system diagnostics. |
 | **Settings** | Profile, username, theme, accent colour, text size, wallpapers per section, privacy, password, devices, notifications, install app, and member roles (admin). |
 
+### New in 1.4
+
+- **Phone layout like a messaging app:** a big section title, a rounded search bar, one sideways-scrolling row of filter chips, a floating rounded bottom bar and a floating **+** button. Nothing is wider than the screen; markdown tables are real tables that scroll inside their own box.
+- **Phones always get the phone layout**, even with Chrome's "Desktop site" mode on (also in the installed app).
+- **Updates apply by themselves:** when a new version is installed, the app reloads once (never while you are typing).
+- **Admin console:** the `>_` button in the Group turns the message box into a Linux-style terminal (`username@nexus:~$`). Commands don't need "/". Commands and private bot answers show as terminal blocks, visible to admins only.
+- **Anti-flood:** 6 messages within 10 seconds mutes a member for 10 minutes automatically (admins excluded). Change it with `/antiflood 5 10s 30m` or turn it off with `/antiflood off`.
+
 ### New in 1.3
 
 - **Group owner and admins, plus Nexus Bot** (Telegram-style). 👑 The owner is the site's first admin. The owner can `/promote` members to ⭐ group admins (site admins are always group admins).
@@ -142,7 +150,8 @@ server/secret.js   memory-only relay for end-to-end encrypted secret chats
 server/db.js       SQLite schema (node:sqlite, no native packages)
 server/names.js    random technical handle generator
 server/google.js   "Continue with Google" (OpenID Connect + PKCE, no Google script in the page)
-server/groupbot.js group owner/admins + Nexus Bot commands
+server/groupbot.js group owner/admins + Nexus Bot commands + anti-flood
+public/js/fit.js   keeps the phone layout in Chrome "Desktop site" mode
 server/seed.js     example content for a new database (SEED_DEMO=0 turns it off)
 public/            the whole frontend (no build step): index.html, css/, js/, sw.js, manifest, icons
 ```
