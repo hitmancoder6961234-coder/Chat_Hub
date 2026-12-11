@@ -18,6 +18,19 @@ A website and installable app for a college crew to share **notes, blogs and cam
 | **Nexus Stats** | Community dashboard: members online, posts, activity over 14 days, storage by file type, top tags and contributors, plus live system diagnostics. |
 | **Settings** | Profile, username, theme, accent colour, text size, wallpapers per section, privacy, password, devices, notifications, install app, and member roles (admin). |
 
+### New in 1.8
+
+Google Drive storage is ready for production testing. It is still off until the owner configures Google; see DEPLOY.md, section 3E.
+
+- **Subject folders in Drive:** `Academic Materials/<Subject>/Notes, Practicals, Assignments`. Renaming a subject renames its folder.
+- **One Google account per member**, matched by Google's account ID.
+- **Folders:** a deleted or trashed Chat-Dock folder is recreated once, and simultaneous uploads never create duplicate folders.
+- **Upload checks:** after each upload, the file's folder, size and owner are checked. Empty files are refused.
+- **Nothing can hang:** every call to Google has a time limit, and simultaneous requests share one token refresh.
+- **Unfinished uploads are never lost.** Press Publish again, or use **Settings → Recover unfinished uploads**.
+- **Private notes are never cached**, so revoking access blocks every later download.
+- **Troubleshooting:** error messages show a reference code that matches the server log. The owner's health page shows upload and download counts.
+
 ### New in 1.7.2
 
 - **New Chat-Dock logo** (the "CD" chat mark) for the app, the browser tab, `favicon.ico`, the iPhone home-screen icon and the installed-app icons, including the Android "maskable" ones.

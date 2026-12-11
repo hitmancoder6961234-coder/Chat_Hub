@@ -76,7 +76,7 @@ export function renderSettings(el) {
       <button class="set-row demo-row" data-a="demo" hidden>${icon('trash')}<span>Remove example content <small>Deletes the demo members and every example blog, note, news post and group message.</small></span><em class="demo-n"></em></button>` : ''}
       ${me.notesAdmin ? `<button class="set-row" data-a="authorities">${icon('notes')}<span>Notes authorities <small>Who may manage subjects and academic materials.</small></span><em>owner/admin</em></button>
       <button class="set-row" data-a="drive-health">${icon('data')}<span>Google Drive health & security log</span><em>owner/admin</em></button>` : ''}
-      <div class="set-row static">${icon('notes')}<span>Chat-Dock 1.7.2 <small>Your role: ${me.groupRole === 'owner' ? '👑 Owner (full control)' : me.role === 'admin' ? 'Admin' : me.role === 'editor' ? 'News editor' : 'Member'}</small></span></div>
+      <div class="set-row static">${icon('notes')}<span>Chat-Dock 1.8 <small>Your role: ${me.groupRole === 'owner' ? '👑 Owner (full control)' : me.role === 'admin' ? 'Admin' : me.role === 'editor' ? 'News editor' : 'Member'}</small></span></div>
     </section>
 
     <button class="btn danger block logout" data-a="logout">${icon('logout', 18)} Log out</button>

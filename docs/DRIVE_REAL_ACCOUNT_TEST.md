@@ -47,9 +47,12 @@ Open http://localhost:3000.
 | A3 | Open drive.google.com as account A | A folder `Chat-Dock` with `Personal Notes`, `Shared Files` and `Academic Materials`. The PDF is in `Personal Notes`, owned by A. |
 | A4 | Upload a second note | No pop-up this time. |
 | A5 | Settings → Google Drive storage | Shows "Connected · A's email", the file count and when it was last used. |
-| A6 | As TestOwner: Settings → Notes authorities, tick **add** for TestA; then as TestA: Notes → Academic → add a subject first (owner), then Add material | The file goes into A's `Academic Materials` folder. |
+| A6 | As TestOwner: add subject `Java`, then Settings → Notes authorities → tick **add** for TestA. As TestA: Notes → Academic → Practical → Java → Add material | The file is in `Chat-Dock/Academic Materials/Java/Practicals` in A's Drive. |
 | A7 | Upload the **same** note twice quickly (double-click Publish) | Only one file in Drive. |
 | A8 | Upload a file near the limit (`MAX_UPLOAD_MB`, default 50 MB) | Progress shows, then "Saving to Google Drive…", then success. |
+| A9 | As TestOwner: rename `Java` to `Java Programming`, then as TestA add another Java practical | The same Drive folder is now called `Java Programming`. There is no second folder. |
+| A10 | Upload an empty (0-byte) file | "…is empty (0 bytes)". Nothing appears in Drive. |
+| A11 | As TestC: Settings → Connect Google Drive, choosing **Google account A** | "That Google account is already connected to another Chat-Dock member." |
 
 ## 4. Account B: recipient (signed in as TestB; never connects Google)
 
@@ -72,6 +75,8 @@ Open http://localhost:3000.
 | F3 | At https://myaccount.google.com/permissions (account A), remove Chat-Dock's access, then open one of A's files in Chat-Dock | "…expired or was removed. Please reconnect Google Drive." Settings shows the problem. Reconnecting fixes it. |
 | F4 | Delete one uploaded file directly in A's Google Drive (and empty the Trash), then open it in Chat-Dock | "This file is no longer in its owner's Google Drive". The note itself stays. |
 | F5 | Turn Wi-Fi off during an upload | A clear error. Publish again: one file in Drive, no duplicate. |
+| F7 | In A's Drive, delete the `Personal Notes` folder (and empty the Trash), then upload a private note | It works. One new `Personal Notes` folder is created. |
+| F8 | Any error | The message ends with `(ref XXXXXXXX)`. The same code is in the PowerShell window running the server. |
 | F6 | Wait 7+ days (Testing mode only) | Access expires, so you are asked to reconnect. This doesn't happen after the app is published. |
 
 ## 6. What to send back

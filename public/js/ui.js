@@ -251,7 +251,10 @@ export function toast(msg, type = 'info', ms = 3200) {
   requestAnimationFrame(() => t.classList.add('show'));
   setTimeout(() => { t.classList.remove('show'); setTimeout(() => t.remove(), 300); }, ms);
 }
-export const errToast = (e) => toast(e?.message || String(e), 'error', 4500);
+export const errToast = (e) => {
+  const ref = e?.data?.ref && (e.status >= 500 || e.data.drive) && !String(e.message).includes(e.data.ref) ? ` (ref ${e.data.ref})` : '';
+  toast(`${e?.message || String(e)}${ref}`, 'error', ref ? 6500 : 4500);
+};
 
 // ---------------------------------------------------------------- modals
 const openModals = [];

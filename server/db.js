@@ -214,5 +214,21 @@ export function openDb(dataDir) {
   if (!fcols.has('status')) db.exec("ALTER TABLE files ADD COLUMN status TEXT NOT NULL DEFAULT 'ready'");      // uploading | ready | failed | missing
   if (!fcols.has('upload_key')) db.exec('ALTER TABLE files ADD COLUMN upload_key TEXT');
   db.exec('CREATE INDEX IF NOT EXISTS files_upload_key ON files(owner_id, upload_key)');
+
+  // ---- 1.8: Drive production readiness (additive only).
+  // Daily success/failure counters for the owner's health page (no file names or personal data).
+  db.exec(`CREATE TABLE IF NOT EXISTS drive_stats (
+    day   TEXT NOT NULL,
+    kind  TEXT NOT NULL,     -- upload | download
+    code  TEXT NOT NULL,     -- ok | timeout | quota | full | unavailable | missing | ...
+    n     INTEGER NOT NULL DEFAULT 0,
+    PRIMARY KEY (day, kind, code)
+  )`);
+  // One Google account per Chat-Dock member at a time (a disconnected account frees it).
+  try {
+    db.exec("CREATE UNIQUE INDEX IF NOT EXISTS drive_accounts_sub ON drive_accounts(google_sub) WHERE status != 'disconnected'");
+  } catch (e) {
+    console.warn('Could not add the one-Google-account-per-member index (duplicate connections exist):', e.message);
+  }
   return db;
 }

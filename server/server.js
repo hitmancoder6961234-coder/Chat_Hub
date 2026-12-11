@@ -282,6 +282,13 @@ const app = express();
 app.disable('x-powered-by');
 app.set('trust proxy', 1);
 
+// Reference code for troubleshooting: sent as X-Request-Id, shown with server errors and written to the server log.
+app.use((req, res, next) => {
+  req.ref = crypto.randomBytes(4).toString('hex').toUpperCase();
+  res.set('X-Request-Id', req.ref);
+  next();
+});
+
 app.use((req, res, next) => {
   res.set({
     'X-Content-Type-Options': 'nosniff',
@@ -380,7 +387,14 @@ const drive = mountDrive(app, {
   secureCookie: (req) => COOKIE_SECURE || req.secure,
 });
 // Drive upload rows that never got attached to a note (failed / abandoned) are cleaned up after a day (metadata only).
-setInterval(() => { try { run("DELETE FROM files WHERE storage = 'drive' AND post_id IS NULL AND created_at < ?", now() - 86400_000); } catch { /* */ } }, 3600_000).unref();
+// Failed Drive upload rows that never got a Drive file are removed after a day (metadata only).
+// Uploads that did reach Drive but were never attached to a note are kept: the uploader can recover them.
+setInterval(() => { try { run("DELETE FROM files WHERE storage = 'drive' AND post_id IS NULL AND status = 'failed' AND drive_id IS NULL AND created_at < ?", now() - 86400_000); } catch { /* */ } }, 3600_000).unref();
+// Drive errors answered to the app: message + code + reference (logged without tokens, file names or contents).
+function driveFail(req, res, e) {
+  console.warn(`[${req.ref}] drive ${e.code} on ${req.method} ${req.path}`);
+  return res.status(e.status).json({ error: e.message, drive: e.code, ref: req.ref });
+}
 const canPostNews = (u) => u.role === 'admin' || u.role === 'editor';
 
 // ---------------------------------------------------------------- names + auth
@@ -719,6 +733,20 @@ function cleanLink(l) {
 }
 
 const mimeOfName = (n) => INLINE_MIME[extOf(n)] || 'application/octet-stream';
+// Create a note and attach already-uploaded Drive files in one SQLite transaction (all or nothing locally).
+// Test-only fault injection (never active in production): header x-test-fault: attach.
+function attachToNewPost(req, fileIds, insertPost) {
+  db.exec('BEGIN IMMEDIATE');
+  try {
+    const id = insertPost();
+    let n = 0;
+    for (const fid of fileIds) n += Number(run("UPDATE files SET post_id = ? WHERE id = ? AND owner_id = ? AND status = 'ready' AND post_id IS NULL", id, fid, req.user.id).changes);
+    if (n !== fileIds.length) throw new Error('some uploads were already attached or missing');
+    if (process.env.CHATDOCK_TEST_FAULTS === '1' && process.env.NODE_ENV !== 'production' && req.get('x-test-fault') === 'attach') throw new Error('injected attach fault');
+    db.exec('COMMIT');
+    return id;
+  } catch (e) { db.exec('ROLLBACK'); throw e; }
+}
 const kindOfName = (n) => EXT_KIND[extOf(n)];
 app.post('/api/posts', requireUser, uploadAny.array('files', 10), async (req, res) => {
   try {
@@ -732,8 +760,9 @@ app.post('/api/posts', requireUser, uploadAny.array('files', 10), async (req, re
     let category = str(b.category, 40, { name: 'Category' });
     if (kind === 'news' && !NEWS_CATS.includes(category)) category = 'Other';
     if (kind === 'note' && !(req.files || []).length) fail(400, 'Attach at least one file to share notes.');
+    if (kind === 'note') { const empty = (req.files || []).find((f) => !f.size); if (empty) fail(400, `"${fixName(empty.originalname)}" is empty (0 bytes). Choose a file with content.`); }
     // Notes: which part of the Notes section, and who may add there.
-    let section = 'general'; let subjectId = null; let acat = '';
+    let section = 'general'; let subjectId = null; let acat = ''; let subjectName = '';
     if (kind === 'note') {
       section = SECTIONS.includes(b.section) ? b.section : 'general';
       if (section === 'academic') {
@@ -742,6 +771,7 @@ app.post('/api/posts', requireUser, uploadAny.array('files', 10), async (req, re
         const subj = one("SELECT * FROM subjects WHERE id = ? AND status = 'active'", intOrNull(b.subjectId));
         if (!subj) fail(400, 'Choose a subject.');
         subjectId = subj.id;
+        subjectName = subj.name;
         category = subj.name;
       }
     }
@@ -751,23 +781,32 @@ app.post('/api/posts', requireUser, uploadAny.array('files', 10), async (req, re
       let keys = [];
       try { keys = JSON.parse(b.keys || '[]'); } catch { keys = []; }
       limit(`drive-up:${req.user.id}`, 30, 60_000);
+      const target = section === 'personal' ? { kind: 'personal' } : section === 'academic' ? { kind: 'academic', subjectId, subjectName, acat } : { kind: 'shared' };
       try {
-        driveIds = await drive.uploadFiles(req.user, req.files || [], section === 'personal' ? 'personal' : section === 'academic' ? 'academic' : 'shared',
-          Array.isArray(keys) ? keys : [], { kindOf: kindOfName, mimeOf: mimeOfName, fixName });
+        driveIds = await drive.uploadFiles(req.user, req.files || [], target, Array.isArray(keys) ? keys : [], { kindOf: kindOfName, mimeOf: mimeOfName, fixName });
       } catch (e) {
-        if (e instanceof DriveError) return res.status(e.status).json({ error: e.message, drive: e.code });
+        if (e instanceof DriveError) return driveFail(req, res, e);
         throw e;
       }
     }
     const pinned = b.pinned === '1' && (req.user.role === 'admin' || (kind === 'news' && canPostNews(req.user))) ? 1 : 0;
-    const info = run(
+    const insertPost = () => Number(run(
       `INSERT INTO posts (user_id, kind, title, body, category, tags, link, deadline, pinned, created_at, updated_at, section, subject_id, acat)
        VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
       req.user.id, kind, title, body, category, cleanTags(b.tags), cleanLink(b.link), str(b.deadline, 20, { name: 'Deadline' }),
-      pinned, now(), now(), section, subjectId, acat);
-    const id = Number(info.lastInsertRowid);
-    if (driveIds) { for (const fid of driveIds) run('UPDATE files SET post_id = ? WHERE id = ? AND owner_id = ?', id, fid, req.user.id); }
-    else saveFiles(req.files, req.user.id, 'post', { postId: id });
+      pinned, now(), now(), section, subjectId, acat).lastInsertRowid);
+    let id;
+    if (driveIds) {
+      // The files are safely in Drive (state "ready"). Creating the note and attaching them is one local step:
+      // if it fails, nothing half-done is left and the uploads stay listed for retry / recovery.
+      try { id = attachToNewPost(req, driveIds, insertPost); } catch (e) {
+        console.error(`[${req.ref}] note could not be saved after Drive upload:`, e.message);
+        return res.status(500).json({ error: `Your files are safe in your Google Drive, but the note could not be saved. Press Publish again, or recover the upload in Settings → Google Drive storage. (ref ${req.ref})`, drive: 'attach_failed', ref: req.ref });
+      }
+    } else {
+      id = insertPost();
+      saveFiles(req.files, req.user.id, 'post', { postId: id });
+    }
     res.json({ post: decoratePosts([postFor(id, req.user)], req.user)[0] });
   } catch (e) { discardUploads(req.files); throw e; }
 });
@@ -1367,6 +1406,7 @@ app.get('/api/wallpapers/photos', requireUser, async (req, res) => {
 // ---------------------------------------------------------------- files
 // Errors for file links: a readable page when opened in the browser, JSON for the app.
 function fileError(req, res, status, message) {
+  if (status >= 500 || status === 409) message = `${message} (ref ${req.ref})`;
   if ((req.get('accept') || '').includes('text/html')) {
     res.status(status).type('html').send(`<!DOCTYPE html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>File unavailable</title>
 <body style="font-family:system-ui,sans-serif;background:#0d1117;color:#e6edf3;display:grid;place-items:center;min-height:90vh;margin:0;padding:20px">
@@ -1378,8 +1418,9 @@ async function sendFile(req, res) {
   const f = one('SELECT * FROM files WHERE id = ?', Number(req.params.id));
   if (!f || ['uploading', 'failed'].includes(f.status)) return fileError(req, res, 404, 'File not found.');
   let allowed = false;
+  const post = f.scope === 'post' ? one('SELECT * FROM posts WHERE id = ?', f.post_id) : null;
   if (f.scope === 'avatar') allowed = true;
-  else if (f.scope === 'post') allowed = nb.canSeePost(req.user.id, one('SELECT * FROM posts WHERE id = ?', f.post_id));
+  else if (f.scope === 'post') allowed = nb.canSeePost(req.user.id, post);
   else if (f.scope === 'wallpaper') allowed = f.owner_id === req.user.id;
   else if (f.scope === 'message') {
     const m = one('SELECT chat_key FROM messages WHERE id = ?', f.message_id);
@@ -1387,22 +1428,53 @@ async function sendFile(req, res) {
   }
   if (!allowed) { secLog(req.user.id, 'file_access_denied', `file ${f.id}`); return fileError(req, res, 404, 'File not found.'); }
   const inline = f.mime !== 'application/octet-stream' && req.query.download === undefined;
+  // Private (My Notes) files are never kept in browser or proxy caches, so removing someone's access stops every
+  // later download. Copies a person already saved on their own device can't be taken back.
+  const privateNote = post?.kind === 'note' && post.section === 'personal';
+  const cacheControl = privateNote ? 'private, no-store' : f.storage === 'drive' ? 'private, max-age=3600' : 'private, max-age=604800';
   if (f.storage === 'drive') {
     limit(`dl:${req.user.id}`, 240, 60_000);
-    try { await drive.streamDownload(f, res, { inline }); } catch (e) {
+    try { await drive.streamDownload(f, res, { inline, cacheControl }); } catch (e) {
       if (!(e instanceof DriveError)) throw e;
+      console.warn(`[${req.ref}] drive download ${e.code} (file ${f.id})`);
       if (!res.headersSent) fileError(req, res, e.status, e.message);
     }
     return;
   }
   res.set('Content-Type', f.mime);
-  res.set('Cache-Control', 'private, max-age=604800');
+  res.set('Cache-Control', cacheControl);
   res.attachment(f.orig_name);
   if (inline) res.set('Content-Disposition', res.get('Content-Disposition').replace(/^attachment/, 'inline'));
   res.sendFile(path.join(UPLOAD_DIR, f.stored_name), (err) => { if (err && !res.headersSent) res.status(404).end(); });
 }
 app.get('/files/:id', sendFile);
 app.get('/files/:id/:name', sendFile);
+
+// ---------------------------------------------------------------- unattached Drive uploads (recovery)
+// Files that are in the member's Drive but not attached to any note. Recover = make a private note (My Notes)
+// with them; the member can then move/share it. Forget = remove Chat-Dock's record only (the Drive file stays).
+app.post('/api/drive/unattached/recover', requireUser, async (req, res) => {
+  limit(`drive-recover:${req.user.id}`, 20, 60_000);
+  await drive.reconcile(req.user.id);
+  const ids = (Array.isArray(req.body?.ids) ? req.body.ids : []).map(Number).filter(Number.isInteger).slice(0, 10);
+  if (!ids.length) fail(400, 'Choose at least one upload.');
+  const rows = all(`SELECT id FROM files WHERE id IN (${ids.map(() => '?').join(',')}) AND owner_id = ? AND storage = 'drive' AND status = 'ready' AND post_id IS NULL`, ...ids, req.user.id);
+  if (rows.length !== ids.length) fail(409, 'Some of these uploads are not available any more. Refresh the list.');
+  const title = str(req.body?.title, 150, { name: 'Title' }) || `Recovered upload (${new Date().toISOString().slice(0, 10)})`;
+  const id = attachToNewPost(req, ids, () => Number(run(
+    `INSERT INTO posts (user_id, kind, title, body, category, tags, link, deadline, pinned, created_at, updated_at, section, subject_id, acat)
+     VALUES (?, 'note', ?, '', '', '', '', '', 0, ?, ?, 'personal', NULL, '')`, req.user.id, title, now(), now()).lastInsertRowid));
+  secLog(req.user.id, 'drive_upload_recovered', `${ids.length} file(s) -> note ${id}`);
+  res.json({ post: decoratePosts([postFor(id, req.user)], req.user)[0] });
+});
+app.delete('/api/drive/unattached/:id', requireUser, (req, res) => {
+  const f = one("SELECT * FROM files WHERE id = ? AND owner_id = ? AND storage = 'drive' AND post_id IS NULL", Number(req.params.id), req.user.id);
+  if (!f) return res.json({ ok: true });
+  if (f.status === 'uploading' && now() - f.created_at < 10 * 60_000) fail(409, 'This upload is still in progress.');
+  run('DELETE FROM files WHERE id = ?', f.id);
+  secLog(req.user.id, 'drive_upload_forgotten', `file ${f.id}`);
+  res.json({ ok: true });
+});
 
 // ---------------------------------------------------------------- static app
 const PUBLIC = path.join(ROOT, 'public');
@@ -1430,8 +1502,9 @@ app.use((err, req, res, _next) => {
     message = err.code === 'LIMIT_FILE_SIZE' ? `File is too big (max ${req.path.includes('wallpaper') ? 60 : req.path.includes('avatar') ? 5 : MAX_UPLOAD_MB} MB).`
       : err.code === 'LIMIT_FILE_COUNT' ? 'Too many files at once (max 10).' : 'Upload failed.';
   } else if (err.type === 'entity.too.large') { status = 413; message = 'Request is too large.'; }
-  if (status >= 500) { console.error(err); message = 'Something went wrong on the server.'; }
-  res.status(status).json({ error: message });
+  // Logged with the reference code and path only (no query string: OAuth codes must never reach the log).
+  if (status >= 500) { console.error(`[${req.ref}] ${req.method} ${req.path}:`, err); message = `Something went wrong on the server. (ref ${req.ref})`; }
+  res.status(status).json({ error: message, ref: req.ref });
 });
 
 app.listen(PORT, () => console.log(`Chat-Dock running on http://localhost:${PORT}`));

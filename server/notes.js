@@ -162,7 +162,13 @@ export function mountNotes(app, d) {
     const files = Object.fromEntries(all("SELECT storage || ':' || status AS k, COUNT(*) AS n FROM files WHERE scope = 'post' GROUP BY k").map((r) => [r.k, r.n]));
     const events = all('SELECT l.*, u.username FROM security_log l LEFT JOIN users u ON u.id = l.user_id ORDER BY l.id DESC LIMIT 40')
       .map((e) => ({ at: e.at, user: e.username || null, event: e.event, detail: e.detail }));
-    res.json({ accounts: st, files, events });
+    const since = new Date(now() - 6 * 86400_000).toISOString().slice(0, 10);
+    const ops = { upload: {}, download: {} };
+    for (const r of all('SELECT kind, code, SUM(n) AS n FROM drive_stats WHERE day >= ? GROUP BY kind, code', since)) (ops[r.kind] ||= {})[r.code] = r.n;
+    const lastOk = one('SELECT MAX(last_ok_at) AS t FROM drive_accounts').t || null;
+    const problems = one("SELECT COUNT(*) AS n FROM drive_accounts WHERE last_error != '' AND status = 'ok'").n;
+    const unattached = one("SELECT COUNT(*) AS n FROM files WHERE storage = 'drive' AND post_id IS NULL AND status = 'ready'").n;
+    res.json({ accounts: st, files, events, ops, lastOk, problems, unattached });
   });
 
   return { isAdmin, permsOf, can, visibleSql, canSeePost, canEditPost, canDeletePost };
