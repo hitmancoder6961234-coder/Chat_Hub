@@ -1,5 +1,5 @@
 // Runs in the Google Drive connect popup after Google sends the user back.
-// Tells the Chat Hub window the result and closes; without a popup it goes back to Settings.
+// Tells the Chat-Dock window the result and closes; without a popup it goes back to Settings.
 (function () {
   const r = new URLSearchParams(location.search).get('r') || 'failed';
   const text = {

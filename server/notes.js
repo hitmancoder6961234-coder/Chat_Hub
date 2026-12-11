@@ -125,7 +125,7 @@ export function mountNotes(app, d) {
     res.json({ perms: [...want] });
   });
 
-  // ---------- sharing My Notes with chosen members (read-only, through Chat Hub)
+  // ---------- sharing My Notes with chosen members (read-only, through Chat-Dock)
   const notePost = (id) => one("SELECT * FROM posts WHERE id = ? AND kind = 'note'", Number(id));
   app.get('/api/notes/:id/shares', requireUser, (req, res) => {
     const p = notePost(req.params.id);

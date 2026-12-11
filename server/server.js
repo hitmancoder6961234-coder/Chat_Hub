@@ -1,4 +1,4 @@
-// NoteNexus server: Express + built-in SQLite + local file uploads.
+// Chat-Dock server: Express + built-in SQLite + local file uploads.
 import express from 'express';
 import multer from 'multer';
 import crypto from 'node:crypto';
@@ -271,7 +271,7 @@ function discardUploads(files) {
 }
 function deleteFileRows(where, ...args) {
   for (const f of all(`SELECT id, stored_name, storage FROM files WHERE ${where}`, ...args)) {
-    // Files in a member's Google Drive stay there: only the Chat Hub record is removed.
+    // Files in a member's Google Drive stay there: only the Chat-Dock record is removed.
     if (f.storage !== 'drive' && f.stored_name) fs.rm(path.join(UPLOAD_DIR, f.stored_name), { force: true }, () => {});
     run('DELETE FROM files WHERE id = ?', f.id);
   }
@@ -1215,7 +1215,7 @@ const wallCache = new Map();
 async function cachedJson(url, ttlMs) {
   const hit = wallCache.get(url);
   if (hit && hit.until > now()) return hit.data;
-  const r = await fetch(url, { headers: { 'User-Agent': 'NoteNexus/1.0 (wallpaper picker)' }, signal: AbortSignal.timeout(12_000) });
+  const r = await fetch(url, { headers: { 'User-Agent': 'Chat-Dock/1.0 (wallpaper picker)' }, signal: AbortSignal.timeout(12_000) });
   if (!r.ok) fail(502, r.status === 429 ? 'Wallpaper source is busy. Try again in a minute.' : 'Wallpaper source did not answer.');
   const data = await r.json();
   wallCache.set(url, { data, until: now() + ttlMs });
@@ -1355,7 +1355,7 @@ function fileError(req, res, status, message) {
   if ((req.get('accept') || '').includes('text/html')) {
     res.status(status).type('html').send(`<!DOCTYPE html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>File unavailable</title>
 <body style="font-family:system-ui,sans-serif;background:#0d1117;color:#e6edf3;display:grid;place-items:center;min-height:90vh;margin:0;padding:20px">
-<div style="max-width:440px;text-align:center"><div style="font-size:42px">📄</div><h2>File unavailable</h2><p>${String(message).replace(/[<>&]/g, '')}</p><p><a style="color:#58a6ff" href="/">Back to Chat Hub</a></p></div>`);
+<div style="max-width:440px;text-align:center"><div style="font-size:42px">📄</div><h2>File unavailable</h2><p>${String(message).replace(/[<>&]/g, '')}</p><p><a style="color:#58a6ff" href="/">Back to Chat-Dock</a></p></div>`);
   } else res.status(status).json({ error: message });
 }
 async function sendFile(req, res) {
@@ -1417,4 +1417,4 @@ app.use((err, req, res, _next) => {
   res.status(status).json({ error: message });
 });
 
-app.listen(PORT, () => console.log(`NoteNexus running on http://localhost:${PORT}`));
+app.listen(PORT, () => console.log(`Chat-Dock running on http://localhost:${PORT}`));

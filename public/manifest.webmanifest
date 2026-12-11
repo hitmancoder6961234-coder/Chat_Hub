@@ -1,6 +1,6 @@
 {
-  "name": "NoteNexus",
-  "short_name": "NoteNexus",
+  "name": "Chat-Dock",
+  "short_name": "Chat-Dock",
   "description": "Share notes, blogs and campus news with your crew. Group chat, private chats and 4K-8K anime wallpapers.",
   "id": "/",
   "start_url": "/#/notes",

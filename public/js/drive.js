@@ -31,11 +31,11 @@ export function connectDrive({ reason = '' } = {}) {
     m.body.innerHTML = `<div class="drive-ask">
       <div class="drive-ask-ic">☁️</div>
       ${reason ? `<p class="drive-warn">${esc(reason)}</p>` : ''}
-      <p><b>Connect your Google Drive to upload and manage your files through Chat Hub.</b></p>
-      <p>Your files will be stored in your own Google Drive instead of the Chat Hub server. Chat Hub will retain only the information required to display and manage your files.</p>
+      <p><b>Connect your Google Drive to upload and manage your files through Chat-Dock.</b></p>
+      <p>Your files will be stored in your own Google Drive instead of the Chat-Dock server. Chat-Dock will retain only the information required to display and manage your files.</p>
       <ul class="muted small">
-        <li>Chat Hub can only see the files it creates for you, in a <b>Chat Hub</b> folder (Google's <code>drive.file</code> permission). It can't see the rest of your Drive.</li>
-        <li>Other members open your shared files through Chat Hub. Your Drive files are never made public.</li>
+        <li>Chat-Dock can only see the files it creates for you, in a <b>Chat-Dock</b> folder (Google's <code>drive.file</code> permission). It can't see the rest of your Drive.</li>
+        <li>Other members open your shared files through Chat-Dock. Your Drive files are never made public.</li>
         <li>You can disconnect at any time in Settings. Disconnecting never deletes anything in your Drive.</li>
       </ul>
       <div class="row-end"><button class="btn ghost" data-x>Cancel</button><button class="btn primary" data-go>${icon('open', 18)} Connect Google Drive</button></div>
@@ -74,17 +74,17 @@ export async function bindDriveSettings(root) {
     try { st = await driveStatus(); } catch { return; }
     box.hidden = false;
     if (!st.enabled) {
-      body.innerHTML = `<div class="set-row static">${icon('data')}<span>Notes files are saved on the Chat Hub server <small>Google Drive storage is not set up on this site yet. When the owner turns it on, you can move your note files to your own Drive here.</small></span></div>`;
+      body.innerHTML = `<div class="set-row static">${icon('data')}<span>Notes files are saved on the Chat-Dock server <small>Google Drive storage is not set up on this site yet. When the owner turns it on, you can move your note files to your own Drive here.</small></span></div>`;
       return;
     }
     const statusText = st.connected ? 'Connected' : st.status === 'revoked' ? 'Access expired or was removed' : st.status === 'disconnected' ? 'Disconnected' : 'Not connected';
     body.innerHTML = `
       <div class="set-row static">${icon('data')}<span>${st.connected ? '☁️ ' : ''}${statusText}${st.email ? ` · ${esc(st.email)}` : ''}
-        <small>${st.connected ? `Your note files go to <b>Chat Hub</b> folder in your Drive. ${st.files.n} file${st.files.n === 1 ? '' : 's'} · ${fmtSize(st.files.bytes)}${st.lastOkAt ? ` · last used ${timeAgo(st.lastOkAt)}` : ''}` : 'You will be asked to connect the first time you upload notes.'}</small>
+        <small>${st.connected ? `Your note files go to <b>Chat-Dock</b> folder in your Drive. ${st.files.n} file${st.files.n === 1 ? '' : 's'} · ${fmtSize(st.files.bytes)}${st.lastOkAt ? ` · last used ${timeAgo(st.lastOkAt)}` : ''}` : 'You will be asked to connect the first time you upload notes.'}</small>
         ${st.problem ? `<small class="drive-warn">Last problem: ${esc(st.problem)}</small>` : ''}
         ${st.otherAccountFiles ? `<small class="drive-warn">${st.otherAccountFiles} earlier file${st.otherAccountFiles === 1 ? ' is' : 's are'} in a different Google account. Connect that account again to open them.</small>` : ''}</span></div>
       ${st.connected ? '' : `<button class="set-row" data-d="connect">${icon('open')}<span>${st.status === 'none' ? 'Connect Google Drive' : 'Reconnect Google Drive'}</span></button>`}
-      ${st.connected && st.localNoteFiles ? `<button class="set-row" data-d="migrate">${icon('download')}<span>Move my notes files to my Drive <small>${st.localNoteFiles} file${st.localNoteFiles === 1 ? ' is' : 's are'} still stored on the Chat Hub server.</small></span></button>` : ''}
+      ${st.connected && st.localNoteFiles ? `<button class="set-row" data-d="migrate">${icon('download')}<span>Move my notes files to my Drive <small>${st.localNoteFiles} file${st.localNoteFiles === 1 ? ' is' : 's are'} still stored on the Chat-Dock server.</small></span></button>` : ''}
       ${st.connected ? `<button class="set-row danger-row" data-d="disconnect">${icon('logout')}<span>Disconnect Google Drive <small>Nothing is deleted from your Drive.</small></span></button>` : ''}`;
   };
   box.addEventListener('click', async (e) => {
@@ -92,7 +92,7 @@ export async function bindDriveSettings(root) {
     if (!a) return;
     if (a === 'connect') { if (await connectDrive()) draw(); }
     if (a === 'disconnect') {
-      if (!(await confirmBox('Disconnect Google Drive? Your files stay in your Google Drive, but Chat Hub (and the members you shared them with) can no longer open them until you connect the same Google account again.', { okText: 'Disconnect', danger: true }))) return;
+      if (!(await confirmBox('Disconnect Google Drive? Your files stay in your Google Drive, but Chat-Dock (and the members you shared them with) can no longer open them until you connect the same Google account again.', { okText: 'Disconnect', danger: true }))) return;
       try { await api('/api/drive/disconnect', { method: 'POST' }); toast('Google Drive disconnected'); draw(); } catch (err) { errToast(err); }
     }
     if (a === 'migrate') {
@@ -121,7 +121,7 @@ export async function shareNote(p) {
   const draw = async () => {
     try {
       const { shares } = await api(`/api/notes/${p.id}/shares`);
-      m.body.innerHTML = `<p class="muted small">Members you add can view and download this note through Chat Hub (read-only). The files stay in your Google Drive and are never made public.</p>
+      m.body.innerHTML = `<p class="muted small">Members you add can view and download this note through Chat-Dock (read-only). The files stay in your Google Drive and are never made public.</p>
         <form class="form share-add"><div class="row"><input name="u" placeholder="@username" maxlength="41" autocomplete="off" required><button class="btn primary">Add</button></div></form>
         <div class="user-list">${shares.length ? shares.map((s) => `<div class="user-row">${avatar(s.user, 38)}<span><b>${esc(s.user.displayName)}</b><small>@${esc(s.user.username)} · can view</small></span>
           <button class="btn sm ghost" data-rm="${s.user.id}">Remove</button></div>`).join('') : '<p class="muted">Only you can see this note.</p>'}</div>`;

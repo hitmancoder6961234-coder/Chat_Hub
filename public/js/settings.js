@@ -29,7 +29,7 @@ export function renderSettings(el) {
       <button class="set-row" data-a="copy-link">${icon('link')}<span>Copy my chat link</span><em>/#/@${esc(me.username)}</em></button>
       <a class="set-row" href="#/saved">${icon('saved')}<span>Saved posts</span></a>
       <a class="set-row" href="#/bots">${icon('send')}<span>Telegram Bots</span><em>open in Telegram</em></a>
-      <a class="set-row" href="#/stats">${icon('chart')}<span>Nexus Stats</span><em>dashboard</em></a>
+      <a class="set-row" href="#/stats">${icon('chart')}<span>Dock Stats</span><em>dashboard</em></a>
     </section>
 
     <section class="card set-group"><h4>Chat settings</h4>
@@ -71,12 +71,12 @@ export function renderSettings(el) {
     </section>
 
     <section class="card set-group"><h4>App</h4>
-      <button class="set-row" data-a="install">${icon('install')}<span>${standalone ? 'App installed ✓' : 'Install NoteNexus app'}</span><em>${standalone ? '' : 'Android · iPhone · Windows · Mac'}</em></button>
+      <button class="set-row" data-a="install">${icon('install')}<span>${standalone ? 'App installed ✓' : 'Install Chat-Dock app'}</span><em>${standalone ? '' : 'Android · iPhone · Windows · Mac'}</em></button>
       ${me.role === 'admin' ? `<button class="set-row" data-a="members">${icon('crown')}<span>Members & roles</span><em>admin</em></button>
       <button class="set-row demo-row" data-a="demo" hidden>${icon('trash')}<span>Remove example content <small>Deletes the demo members and every example blog, note, news post and group message.</small></span><em class="demo-n"></em></button>` : ''}
       ${me.notesAdmin ? `<button class="set-row" data-a="authorities">${icon('notes')}<span>Notes authorities <small>Who may manage subjects and academic materials.</small></span><em>owner/admin</em></button>
       <button class="set-row" data-a="drive-health">${icon('data')}<span>Google Drive health & security log</span><em>owner/admin</em></button>` : ''}
-      <div class="set-row static">${icon('notes')}<span>NoteNexus 1.6 <small>Your role: ${me.role === 'admin' ? 'Admin' : me.role === 'editor' ? 'News editor' : 'Member'}</small></span></div>
+      <div class="set-row static">${icon('notes')}<span>Chat-Dock 1.7 <small>Your role: ${me.groupRole === 'owner' ? '👑 Owner (full control)' : me.role === 'admin' ? 'Admin' : me.role === 'editor' ? 'News editor' : 'Member'}</small></span></div>
     </section>
 
     <button class="btn danger block logout" data-a="logout">${icon('logout', 18)} Log out</button>
@@ -324,11 +324,11 @@ function deviceName(ua) {
 }
 
 export async function installApp() {
-  if (window.matchMedia('(display-mode: standalone)').matches || navigator.standalone) { toast('NoteNexus is already installed on this device ✓'); return; }
+  if (window.matchMedia('(display-mode: standalone)').matches || navigator.standalone) { toast('Chat-Dock is already installed on this device ✓'); return; }
   if (state.installEvent) {
     state.installEvent.prompt();
     const { outcome } = await state.installEvent.userChoice;
-    if (outcome === 'accepted') toast('Installing NoteNexus…');
+    if (outcome === 'accepted') toast('Installing Chat-Dock…');
     state.installEvent = null;
     window.dispatchEvent(new Event('nn:install'));
     return;
@@ -339,7 +339,7 @@ export async function installApp() {
     body: ios
       ? '<ol class="steps"><li>Open this site in <b>Safari</b>.</li><li>Tap the <b>Share</b> button (square with arrow).</li><li>Choose <b>Add to Home Screen</b> → <b>Add</b>.</li></ol>'
       : `<ol class="steps"><li><b>Android (Chrome):</b> menu ⋮ → <b>Install app</b> / <b>Add to Home screen</b>.</li>
-         <li><b>Windows / Mac (Chrome or Edge):</b> click the install icon ⊕ at the right end of the address bar, or menu → <b>Apps → Install NoteNexus</b>.</li>
+         <li><b>Windows / Mac (Chrome or Edge):</b> click the install icon ⊕ at the right end of the address bar, or menu → <b>Apps → Install Chat-Dock</b>.</li>
          <li>The site must be opened over <b>https://</b> (or localhost) for the install option to appear.</li></ol>`,
   });
 }

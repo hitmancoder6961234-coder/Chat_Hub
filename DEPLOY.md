@@ -1,6 +1,6 @@
-# Deploying NoteNexus on your own Linux server
+# Deploying Chat-Dock on your own Linux server
 
-This guide takes you from a fresh Linux server (Ubuntu/Debian; other distros work the same way) to NoteNexus running on **https** with your own domain. Pick **one** path in step 2 and **one** https option in step 3.
+This guide takes you from a fresh Linux server (Ubuntu/Debian; other distros work the same way) to Chat-Dock running on **https** with your own domain. Pick **one** path in step 2 and **one** https option in step 3.
 
 > **https matters.** The installable app (PWA), secret chats (browser encryption) and secure cookies all need https. Plain `http://IP:3000` works only for a quick test.
 
@@ -85,7 +85,7 @@ Create a service so it runs forever and starts on boot:
 ```bash
 sudo tee /etc/systemd/system/notenexus.service >/dev/null <<EOF
 [Unit]
-Description=NoteNexus
+Description=Chat-Dock
 After=network.target
 
 [Service]
@@ -180,12 +180,12 @@ Never commit the client secret. If it leaks, reset it in the Google console.
 
 ## 3E. Google Drive storage for notes (optional)
 
-When this is on, every member's note files (My Notes, General Notes, Academic Materials) are saved in **their own Google Drive**, in a `Chat Hub` folder, instead of on the server. Chat attachments, avatars and wallpapers always stay on the server. Until it is turned on, notes use server storage, and members can move those files to their Drive later (**Settings → Google Drive storage → Move my notes files to my Drive**).
+When this is on, every member's note files (My Notes, General Notes, Academic Materials) are saved in **their own Google Drive**, in a `Chat-Dock` folder, instead of on the server. Chat attachments, avatars and wallpapers always stay on the server. Until it is turned on, notes use server storage, and members can move those files to their Drive later (**Settings → Google Drive storage → Move my notes files to my Drive**).
 
 It uses the same OAuth client as 3D.
 
 1. In the Google Cloud project: **APIs & Services → Library → Google Drive API → Enable**.
-2. **OAuth consent screen → Data access (Scopes) → Add or remove scopes**: add `.../auth/drive.file` (plus `openid` and `email`). `drive.file` is a *non-sensitive* scope: Chat Hub can only see files it created itself, never the rest of a member's Drive.
+2. **OAuth consent screen → Data access (Scopes) → Add or remove scopes**: add `.../auth/drive.file` (plus `openid` and `email`). `drive.file` is a *non-sensitive* scope: Chat-Dock can only see files it created itself, never the rest of a member's Drive.
 3. **Credentials → your OAuth client → Authorized redirect URIs**: add `https://chat-hub.opscloud.eu.cc/auth/drive/callback` (keep the `/auth/google/callback` one).
 4. **Branding**: set the app home page `https://chat-hub.opscloud.eu.cc/` and privacy policy `https://chat-hub.opscloud.eu.cc/privacy.html` (the page ships with the app).
 5. **Audience → Publish app** (status *In production*). While the app is in *Testing*, Google allows at most **100 listed test users**, and their access **expires after 7 days** (then members must reconnect). Apps that use only non-sensitive scopes like `drive.file` need only Google's basic (brand) verification, and members do not see the "unverified app" warning.

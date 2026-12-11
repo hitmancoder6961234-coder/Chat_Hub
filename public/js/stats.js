@@ -1,4 +1,4 @@
-// Nexus Stats: a technical dashboard of community activity (public data only) + live client diagnostics.
+// Dock Stats: a technical dashboard of community activity (public data only) + live client diagnostics.
 import { api } from './api.js';
 import { state } from './store.js';
 import { $, esc, icon, fmtSize, FILE_ICON } from './ui.js';
@@ -39,7 +39,7 @@ function bars(rows, { label, value, fmt = fmtN, title, empty }) {
 
 export function renderStats(el) {
   el.innerHTML = `<div class="page stats-page">
-    <header class="page-head glass"><div class="ph-title">${icon('chart', 28)}<div><h1>Nexus Stats</h1><p>Live community numbers & system diagnostics</p></div></div>
+    <header class="page-head glass"><div class="ph-title">${icon('chart', 28)}<div><h1>Dock Stats</h1><p>Live community numbers & system diagnostics</p></div></div>
       <button class="btn ghost sm" data-refresh>${icon('bolt', 16)} Refresh</button></header>
     <div class="stats-body"><div class="loading-row"><span class="spin"></span></div></div>
   </div>`;

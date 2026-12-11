@@ -144,7 +144,7 @@ function bindCards(root, lookup, { onDeleted, onChanged, onSaveToggled } = {}) {
         p.canEdit ? { label: 'Edit', icon: 'edit', onClick: () => openComposer(p.kind, { post: p, onSaved: onChanged }) } : null,
         p.canDelete ? { label: 'Delete', icon: 'trash', danger: true, onClick: async () => {
           const inDrive = p.files.some((f) => f.storage === 'drive');
-          if (!(await confirmBox(inDrive ? 'Delete this post and its comments from Chat Hub? The files stay in the uploader\'s Google Drive.' : 'Delete this post with all its files and comments?', { danger: true, okText: 'Delete' }))) return;
+          if (!(await confirmBox(inDrive ? 'Delete this post and its comments from Chat-Dock? The files stay in the uploader\'s Google Drive.' : 'Delete this post with all its files and comments?', { danger: true, okText: 'Delete' }))) return;
           try { await api(`/api/posts/${p.id}`, { method: 'DELETE' }); toast('Deleted'); onDeleted?.(p); } catch (err) { errToast(err); }
         } } : null,
       ]);
@@ -339,7 +339,7 @@ export function openComposer(kind, { post = null, onSaved, ctx = null } = {}) {
       drive = d;
       const w = $('.drive-where', m.el);
       if (!w || !d.enabled) return;
-      w.innerHTML = d.connected ? '<br>☁️ Files are saved in <b>your Google Drive</b> (Chat Hub folder).' : '<br>☁️ Files are saved in <b>your own Google Drive</b>. You\'ll be asked to connect it when you publish.';
+      w.innerHTML = d.connected ? '<br>☁️ Files are saved in <b>your Google Drive</b> (Chat-Dock folder).' : '<br>☁️ Files are saved in <b>your own Google Drive</b>. You\'ll be asked to connect it when you publish.';
     }).catch(() => {});
   }
   if (academic) {

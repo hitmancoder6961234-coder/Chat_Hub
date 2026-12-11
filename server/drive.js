@@ -1,10 +1,10 @@
 // Per-member Google Drive storage for notes (My Notes, General Notes, Academic Materials).
 //
 // - Each member connects their OWN Google Drive (OAuth 2.0 authorization code + PKCE, server side).
-// - Scope: drive.file only (Chat Hub can see only the files and folders it created itself).
+// - Scope: drive.file only (Chat-Dock can see only the files and folders it created itself).
 // - The refresh token is stored encrypted (AES-256-GCM, key from TOKEN_ENC_KEY). Tokens never reach the browser.
 // - Files are uploaded to the uploader's Drive and stay owned by them. The server keeps only metadata.
-// - Downloads are streamed by the server with the owner's access, only to members Chat Hub allows
+// - Downloads are streamed by the server with the owner's access, only to members Chat-Dock allows
 //   (recipients don't need Google). Nothing is copied to the server's disk.
 // - Disconnecting never deletes anything in Drive.
 //
@@ -22,7 +22,7 @@ const API = (process.env.GOOGLE_DRIVE_API || 'https://www.googleapis.com').repla
 const ISSUERS = new Set((process.env.GOOGLE_ISSUERS || 'https://accounts.google.com,accounts.google.com').split(','));
 const DRIVE_SCOPE = 'https://www.googleapis.com/auth/drive.file';
 const FOLDER_MIME = 'application/vnd.google-apps.folder';
-const FOLDERS = { root: 'Chat Hub', personal: 'Personal Notes', shared: 'Shared Files', academic: 'Academic Materials' };
+const FOLDERS = { root: 'Chat-Dock', personal: 'Personal Notes', shared: 'Shared Files', academic: 'Academic Materials' };
 const FLOW_MS = 10 * 60_000;
 
 export class DriveError extends Error {
@@ -117,7 +117,7 @@ export function mountDrive(app, d) {
       if (reason === 'storageQuotaExceeded') throw new DriveError('full', 'Your Google Drive is full. Free up space in Google Drive and try again.', 507);
       if (r.status === 429 || /rateLimitExceeded|userRateLimitExceeded|quotaExceeded/i.test(reason)) throw new DriveError('quota', 'Google Drive is busy (usage limit reached). Please try again in a minute.', 429);
       if (r.status === 401 || (r.status === 403 && /insufficient|forbidden|appNotAuthorized|authError/i.test(reason + (j.error?.message || '')))) {
-        throw new DriveError('reconnect', 'Chat Hub no longer has access to this Google Drive. Please reconnect Google Drive.', 409);
+        throw new DriveError('reconnect', 'Chat-Dock no longer has access to this Google Drive. Please reconnect Google Drive.', 409);
       }
       if (r.status === 403) throw new DriveError('missing', 'Access to this file in Google Drive was removed.', 403);
       if (r.status >= 500) throw new DriveError('unavailable', 'Google Drive is unavailable right now. Try again in a moment.', 503);
@@ -126,7 +126,7 @@ export function mountDrive(app, d) {
     throw new DriveError('reconnect', 'Please reconnect Google Drive.', 409);
   }
 
-  // ---------- folders: Chat Hub/{Personal Notes, Shared Files, Academic Materials}, reused if they already exist
+  // ---------- folders: Chat-Dock/{Personal Notes, Shared Files, Academic Materials}, reused if they already exist
   async function findOrCreateFolder(userId, name, parent, knownId) {
     if (knownId) {
       try {
@@ -233,7 +233,8 @@ export function mountDrive(app, d) {
       markOk(user.id);
       return ids;
     } finally {
-      for (const f of files) fs.rm(f.path, { force: true }, () => {});
+      // Temporary upload data is always removed before answering (success or failure).
+      await Promise.all(files.map((f) => fs.promises.rm(f.path, { force: true }).catch(() => {})));
     }
   }
 
@@ -377,7 +378,7 @@ export function mountDrive(app, d) {
         const folderKey = f.section === 'personal' ? 'personal' : f.section === 'academic' ? 'academic' : 'shared';
         const up = await uploadOne(req.user.id, { path: local, size: fs.statSync(local).size, name: f.orig_name, mime: f.mime, folderKey, key: `${req.user.id}-mig-${f.id}` });
         run("UPDATE files SET storage = 'drive', drive_id = ?, drive_folder = ?, google_sub = ?, status = 'ready', stored_name = '' WHERE id = ?", up.id, up.folder, a.google_sub, f.id);
-        fs.rm(local, { force: true }, () => {});
+        await fs.promises.rm(local, { force: true }).catch(() => {});
         moved++;
       } catch (e) {
         failed++; lastError = e.message;

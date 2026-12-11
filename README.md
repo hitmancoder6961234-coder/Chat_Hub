@@ -1,4 +1,6 @@
-# NoteNexus
+# Chat-Dock
+
+*(formerly NoteNexus. The code, the database file `notenexus.db` and the Docker image keep their old names, so existing installs keep working.)*
 
 A website and installable app for a college crew to share **notes, blogs and campus news**. It includes one group chat, private chats and per-section **4K–8K wallpapers**.
 
@@ -16,6 +18,11 @@ A website and installable app for a college crew to share **notes, blogs and cam
 | **Nexus Stats** | Community dashboard: members online, posts, activity over 14 days, storage by file type, top tags and contributors, plus live system diagnostics. |
 | **Settings** | Profile, username, theme, accent colour, text size, wallpapers per section, privacy, password, devices, notifications, install app, and member roles (admin). |
 
+### New in 1.7
+
+- The app is renamed **Chat-Dock**, with a new logo. Installed apps pick up the new name and icon after their next update. Nothing else changed: accounts, logins and data stay as they are.
+- The Google Drive folder made for each member is called `Chat-Dock`.
+
 ### New in 1.6
 
 - **Notes, reorganised:** three tabs.
@@ -24,9 +31,9 @@ A website and installable app for a college crew to share **notes, blogs and cam
   - **My Notes** is private to you. You can share a note read-only with chosen members.
 - **Subjects:** add, rename, archive, restore, delete and search them. Deleting a subject moves its materials to General Notes and never deletes files.
 - **Who manages Academic Materials:** the owner, admins, and members given these authorities in **Settings → Notes authorities**: manage subjects, add, edit or delete materials. Everyone can view and download. Every rule is checked on the server.
-- **Google Drive storage (optional):** note files are saved in the uploader's **own Google Drive** (`Chat Hub/Personal Notes`, `Shared Files` and `Academic Materials`), using Google's narrow `drive.file` permission.
+- **Google Drive storage (optional):** note files are saved in the uploader's **own Google Drive** (`Chat-Dock/Personal Notes`, `Shared Files` and `Academic Materials`), using Google's narrow `drive.file` permission.
   - You are asked to connect at your first upload, and the upload then continues by itself.
-  - Other members download through Chat Hub, so they don't need Google.
+  - Other members download through Chat-Dock, so they don't need Google.
   - Tokens are stored encrypted. Disconnecting never deletes Drive files.
   - Until the owner turns this on, notes use server storage, and the files can be moved to Drive later.
   - Setup: DEPLOY.md, section 3E.
@@ -120,7 +127,7 @@ A website and installable app for a college crew to share **notes, blogs and cam
 Needs **Node.js 22.13 or newer** (download the LTS from https://nodejs.org).
 
 ```bash
-cd NoteNexus
+cd Chat-Dock
 npm install
 npm start
 ```
@@ -156,7 +163,7 @@ It also runs on any host that keeps a Node process and a disk, such as a VPS, Re
 
 ## Install as an app (download & use)
 
-NoteNexus is a **Progressive Web App**. Once it is online over **https**:
+Chat-Dock is a **Progressive Web App**. Once it is online over **https**:
 
 - **Android (Chrome)**: menu ⋮ → *Install app*, or tap the install button in the app.
 - **iPhone (Safari)**: Share → *Add to Home Screen*.

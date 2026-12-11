@@ -22,7 +22,7 @@ export function renderAuth(root, onDone) {
   root.innerHTML = '';
   const el = html(`<div class="auth">
     <div class="auth-card">
-      <div class="brand big"><span class="logo"></span><span>Note<b>Nexus</b></span></div>
+      <div class="brand big"><span class="logo"></span><span>Chat-<b>Dock</b></span></div>
       <p class="tagline">Notes, blogs and campus news for your crew. No real names. Just your handle.</p>
       <div class="auth-body"></div>
     </div>

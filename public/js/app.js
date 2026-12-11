@@ -42,7 +42,7 @@ function shell() {
   const me = state.me;
   root.innerHTML = `<div class="app">
     <aside class="sidebar glass">
-      <a class="brand" href="#/notes"><span class="logo"></span><span>Note<b>Nexus</b></span></a>
+      <a class="brand" href="#/notes"><span class="logo"></span><span>Chat-<b>Dock</b></span></a>
       <nav class="side-nav">
         ${NAV.map((n) => `<a class="nav-item" data-nav="${n.key}" href="#/${n.key}">${icon(n.icon)}<span>${n.label}</span><i class="nb"></i></a>`).join('')}
         <div class="nav-sep"></div>
@@ -59,7 +59,7 @@ function shell() {
       <a class="side-me" href="#/settings"><span class="side-av">${avatar(me, 38)}</span><span><b class="me-name">${esc(me.displayName)}</b><small class="me-user">@${esc(me.username)}</small></span></a>
     </aside>
     <header class="topbar glass">
-      <a class="tb-brand" href="#/notes" aria-label="NoteNexus home"><span class="logo"></span><h1 class="tb-title">Notes</h1></a>
+      <a class="tb-brand" href="#/notes" aria-label="Chat-Dock home"><span class="logo"></span><h1 class="tb-title">Notes</h1></a>
       <div class="tb-actions">
         <button class="icon-btn tb-install" hidden title="Install app">${icon('install')}</button>
         <span class="hud tb-hud tech-only"><i class="hud-dot"></i><span class="hud-txt"></span></span>
@@ -117,7 +117,7 @@ function route() {
   document.body.classList.toggle('group-page', page === 'group'); // phones: the chat header replaces the top bar
   let section = 'default';
   let nav = page;
-  let title = 'NoteNexus';
+  let title = 'Chat-Dock';
   const onActivity = () => ping();
   switch (page) {
     case 'blogs': renderFeed(view, 'blog'); section = 'blogs'; title = 'Blogs'; break;
@@ -137,7 +137,7 @@ function route() {
     case 'search': renderSearch(view, qs.get('q') || ''); title = 'Search'; break;
     case 'saved': renderSaved(view); title = 'Saved'; break;
     case 'bots': renderBots(view); title = 'Telegram Bots'; break;
-    case 'stats': cleanup = renderStats(view); title = 'Nexus Stats'; break;
+    case 'stats': cleanup = renderStats(view); title = 'Dock Stats'; break;
     case 'settings': cleanup = renderSettings(view); title = 'Settings'; break;
     case 'post': renderPost(view, Number(parts[1])); nav = ''; title = 'Post'; break;
     case 'u': renderProfile(view, parts[1]); nav = ''; title = `@${parts[1]}`; break;
@@ -146,9 +146,9 @@ function route() {
       if (page.startsWith('@') && page.length > 1) { openByUsername(page.slice(1)); return; }
       location.hash = '#/notes'; return;
   }
-  document.title = `${title} · NoteNexus`;
+  document.title = `${title} · Chat-Dock`;
   const tbTitle = $('.tb-title');
-  if (tbTitle) tbTitle.textContent = title === 'NoteNexus' ? 'NoteNexus' : title;
+  if (tbTitle) tbTitle.textContent = title === 'Chat-Dock' ? 'Chat-Dock' : title;
   $$('[data-nav]').forEach((a) => a.classList.toggle('on', a.dataset.nav === nav));
   applyWallpaper(section);
 }
@@ -275,7 +275,7 @@ window.addEventListener('beforeinstallprompt', (e) => {
   state.installEvent = e;
   window.dispatchEvent(new Event('nn:install'));
 });
-window.addEventListener('appinstalled', () => { state.installEvent = null; window.dispatchEvent(new Event('nn:install')); toast('NoteNexus installed 🎉'); });
+window.addEventListener('appinstalled', () => { state.installEvent = null; window.dispatchEvent(new Event('nn:install')); toast('Chat-Dock installed 🎉'); });
 if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost' || location.hostname === '127.0.0.1')) {
   // A new version installs in the background; when it takes over, reload once so the new files are used
   // right away (no "open the app twice" after an update). Never reloads while someone is typing.
@@ -284,7 +284,7 @@ if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.
   navigator.serviceWorker.addEventListener('controllerchange', () => {
     if (!hadController || reloading) return;
     const busy = /INPUT|TEXTAREA/.test(document.activeElement?.tagName || '') && document.activeElement.value;
-    if (busy) { toast('NoteNexus was updated. It will refresh when you leave this screen.'); window.addEventListener('hashchange', () => location.reload(), { once: true }); return; }
+    if (busy) { toast('Chat-Dock was updated. It will refresh when you leave this screen.'); window.addEventListener('hashchange', () => location.reload(), { once: true }); return; }
     reloading = true;
     location.reload();
   });

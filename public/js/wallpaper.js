@@ -55,7 +55,7 @@ function doodleTile(stroke) {
 
 const BUILTINS = {
   nexus: {
-    name: 'Nexus Doodle', tile: true,
+    name: 'Dock Doodle', tile: true,
     make: () => ({ image: `${svgUrl(doodleTile('rgba(255,255,255,0.075)'))}, linear-gradient(160deg,#0f172a 0%,#1e1b4b 50%,#0b3b4a 100%)`, size: '360px 360px, cover', repeat: 'repeat, no-repeat' }),
   },
   paper: {
