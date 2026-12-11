@@ -93,13 +93,14 @@ See **[DEPLOY.md](DEPLOY.md)** for a step-by-step guide to running it on your ow
 
 The app is a single Node server with a built-in SQLite database. It has no external database or services to set up.
 
-**Docker** (for example on your own server behind a Cloudflare Tunnel or other reverse proxy):
+**Docker:** every push to `main` is built, smoke-tested and published by GitHub Actions to `ghcr.io/hitmancoder6961234-coder/chat_hub` (`latest`, `sha-xxxxxxx`, and `x.y.z` for `v*` tags; amd64 and arm64). The server only needs `docker-compose.yml`:
 
 ```bash
-docker compose up -d --build
+mkdir -p ~/chat-hub && cd ~/chat-hub   # copy docker-compose.yml here
+docker compose pull && docker compose up -d
 ```
 
-Data lives in the `notenexus-data` volume. To join an existing external `proxy` network (cloudflared), uncomment the `networks` lines in `docker-compose.yml` and remove `ports`. Then point the tunnel at `http://notenexus:3000`.
+All settings are in the compose file. Data lives in the `./data` folder next to it. The container joins the external `proxy` network and carries Traefik labels for `chat-hub.opscloud.eu.cc` on port 3000. See DEPLOY.md, section 2A.
 
 It also runs on any host that keeps a Node process and a disk, such as a VPS, Render (with a persistent disk) or Railway. Hosts without a persistent disk would lose uploads on every restart.
 

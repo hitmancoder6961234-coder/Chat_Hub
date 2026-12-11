@@ -1,22 +1,40 @@
+# NoteNexus (Chat_Hub) - the only file the server needs.
+#   mkdir -p ~/chat-hub && cd ~/chat-hub      # put this file here
+#   docker compose pull && docker compose up -d
+# Data (SQLite database + uploads) is kept in ./data next to this file - back that folder up.
+
 services:
-  notenexus:
-    build: .
-    container_name: notenexus
+  chat-hub:
+    image: ghcr.io/hitmancoder6961234-coder/chat_hub:latest   # built + pushed by GitHub Actions
+    build: .                                                  # only used if you build locally from the repo
+    container_name: chat-hub
     restart: unless-stopped
     environment:
-      - PORT=3000
-      # Cookies are marked Secure automatically when the proxy says the request was https.
-      # Set COOKIE_SECURE=1 only if the site is never opened over plain http.
-      - MAX_UPLOAD_MB=50
+      NODE_ENV: production
+      PORT: "3000"
+      DATA_DIR: /app/data
+      MAX_UPLOAD_MB: "50"           # largest single upload
+      COOKIE_SECURE: "1"            # site is served over https only (Traefik / Cloudflare)
+      TZ: Asia/Kolkata
+      NODE_OPTIONS: --max-old-space-size=256
     volumes:
-      - notenexus-data:/app/data   # database + uploaded files live here: back this up
-    ports:
-      - "3000:3000"              # remove this if you only reach it through a tunnel on the proxy network
-    # networks: [proxy]          # uncomment to join an existing external "proxy" network (e.g. cloudflared)
+      - ./data:/app/data            # folder mount: database + uploaded files
+    mem_limit: 384m
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+    labels:
+      - traefik.enable=true
+      - traefik.http.routers.chat-hub.rule=Host(`chat-hub.opscloud.eu.cc`)
+      - traefik.http.routers.chat-hub.entrypoints=websecure
+      - traefik.http.routers.chat-hub.tls.certresolver=letsencrypt
+      - traefik.http.services.chat-hub.loadbalancer.server.port=3000
+      - traefik.docker.network=proxy
+    networks:
+      - proxy
 
-volumes:
-  notenexus-data:
-
-# networks:
-#   proxy:
-#     external: true
+networks:
+  proxy:
+    external: true

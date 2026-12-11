@@ -27,23 +27,46 @@ cd notenexus
 
 ---
 
-## 2A. Run with Docker (recommended)
+## 2A. Run with Docker (recommended): image from GHCR
+
+GitHub Actions (`.github/workflows/docker-publish.yml`) builds the image on every push to `main`, runs it once as a smoke test (API, page and data folder), and pushes it to
+`ghcr.io/hitmancoder6961234-coder/chat_hub` with the tags `latest`, `sha-<commit>`, and `x.y.z` when you push a `vx.y.z` tag. Pull requests are built and tested but not pushed.
+
+**One-time on GitHub:** after the first run, open the repo → **Packages → chat_hub → Package settings** and either make it **Public**, or keep it private and log the server in:
+`echo <PAT with read:packages> | docker login ghcr.io -u hitmancoder6961234-coder --password-stdin`
+
+**On the server** you only need the compose file. You don't need the source code:
 
 ```bash
-# install Docker once
-curl -fsSL https://get.docker.com | sh
-sudo usermod -aG docker $USER && newgrp docker
-
-# build + start (restarts automatically after reboots)
-docker compose up -d --build
-docker compose logs -f          # Ctrl+C to stop watching
-curl -s localhost:3000/api/me   # should print {"user":null}
+docker network create proxy 2>/dev/null || true      # skip if the proxy network already exists
+mkdir -p ~/chat-hub/data && cd ~/chat-hub
+curl -fsSLO https://raw.githubusercontent.com/hitmancoder6961234-coder/Chat_Hub/main/docker-compose.yml
+docker compose pull
+docker compose up -d
+docker compose ps                                     # STATUS should become "healthy"
+docker compose logs -f                                # Ctrl+C to stop watching
+docker exec chat-hub wget -qO- localhost:3000/api/me  # prints {"user":null}
 ```
 
-The database and uploads live in the Docker volume `notenexus-data`.
+What `docker-compose.yml` sets up:
 
-- **Update to a new version:** `git pull && docker compose up -d --build`
-- **Stop:** `docker compose down`. This keeps the data. Never add `-v` unless you want to delete everything.
+| Item | Value |
+|---|---|
+| Container | `chat-hub`, `restart: unless-stopped`, 384 MB memory cap, logs rotated (3 × 10 MB) |
+| Environment | written in the yaml itself (no `.env` file): `PORT=3000`, `DATA_DIR=/app/data`, `MAX_UPLOAD_MB=50`, `COOKIE_SECURE=1`, `TZ` |
+| Data | folder mount `./data` → `/app/data` (SQLite database + uploads). The container fixes the folder's owner itself and then runs as the non-root `node` user. |
+| Network | external `proxy` network; no host port is opened |
+| Traefik | router `chat-hub`, ``Host(`chat-hub.opscloud.eu.cc`)``, entrypoint `websecure`, certresolver `letsencrypt`, service port `3000` |
+
+Change the hostname in the `traefik.http.routers.chat-hub.rule` label if you want a different subdomain.
+
+**Updating**
+- Automatic: push to `main` and the workflow publishes a new `latest`. Then on the server: `cd ~/chat-hub && docker compose pull && docker compose up -d`.
+- Fully automatic deploy (optional): in GitHub **Settings → Secrets and variables → Actions**, add the secrets `SSH_HOST` (server IP), `SSH_USER`, `SSH_KEY` (a private key whose public key is in the server's `~/.ssh/authorized_keys`, ideally a dedicated deploy key), and the variable `AUTO_DEPLOY=true`. The `deploy` job then runs the same pull + up over SSH after each push to `main`. Set `APP_DIR` (variable) if the folder isn't `~/chat-hub`.
+- Roll back: change `:latest` to an older `:sha-xxxxxxx` tag in the compose file and run `docker compose up -d`.
+- Stop: `docker compose down`. Your data stays in `./data`.
+
+**Build locally instead** (from a clone of the repo): `docker compose up -d --build`.
 
 ## 2B. Run with plain Node + systemd (no Docker)
 
@@ -134,8 +157,8 @@ sudo certbot --nginx -d notes.yourdomain.com
 ### 3C. Cloudflare Tunnel (no open ports, no public IP needed)
 
 1. In the Cloudflare dashboard, go to **Zero Trust → Networks → Tunnels → Create a tunnel** (type *Cloudflared*), and copy the install command it shows. Run it on the server.
-2. Under **Public Hostname**, add `notes.yourdomain.com` → service `http://localhost:3000`. If cloudflared itself runs in Docker on a shared `proxy` network, use `http://notenexus:3000` instead.
-3. If cloudflared runs in Docker, edit `docker-compose.yml`: remove the `ports:` lines and uncomment the `networks: [proxy]` parts.
+2. Under **Public Hostname**, add `chat-hub.yourdomain.com` → service `http://chat-hub:3000`. This works when cloudflared runs in Docker on the same `proxy` network, which is how the compose file is set up. With the Docker setup you can use either Traefik (its labels are already in the compose file) or a tunnel. You don't need both.
+3. If cloudflared runs directly on the host instead, add `ports: ["127.0.0.1:3000:3000"]` to the service and use `http://localhost:3000`.
 
 Keep the tunnel token secret. Don't commit it to git.
 
@@ -152,11 +175,10 @@ Keep the tunnel token secret. Don't commit it to git.
 
 Everything (database and uploaded files) is in one folder:
 
-- **Docker:** the `notenexus-data` volume
+- **Docker:** the `~/chat-hub/data` folder
   ```bash
-  docker run --rm -v notenexus_notenexus-data:/d -v $PWD:/b alpine tar czf /b/nn-backup-$(date +%F).tgz -C /d .
+  cd ~/chat-hub && tar czf ~/chat-hub-backup-$(date +%F).tgz data
   ```
-  The volume name may be prefixed with your folder name. Check with `docker volume ls`.
 - **systemd:** `tar czf ~/nn-backup-$(date +%F).tgz -C ~/notenexus-data .`
 
 To make it automatic, add the line to `crontab -e`, for example daily at 3 am: `0 3 * * * <command>`.
@@ -169,6 +191,6 @@ To make it automatic, add the line to `crontab -e`, for example daily at 3 am: `
 | One instance only | Secret chats and "typing…" live in memory. Run one copy of the app, not several behind a load balancer. |
 | Restarting | Normal posts and chats are safe. Open secret chats end, which is by design: nothing is stored. |
 | Wallpapers | The server fetches wallhaven.cc and picsum.photos for the picker, so allow outgoing https. |
-| Logs | `docker compose logs -f` or `journalctl -u notenexus -f` |
+| Logs | `docker compose logs -f` (in `~/chat-hub`) or `journalctl -u notenexus -f` |
 | Health check | `curl -s localhost:3000/api/me` returns `{"user":null}` |
 | Android APK | Once it's live on https, enter the URL at https://www.pwabuilder.com to get a Play Store package. |
