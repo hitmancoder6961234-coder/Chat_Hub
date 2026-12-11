@@ -1,0 +1,313 @@
+// Settings, Telegram-style but only what is needed.
+import { api, upload } from './api.js';
+import { state, prefs, savePrefs, setMe } from './store.js';
+import { $, $$, esc, icon, avatar, roleBadge, toast, errToast, openModal, confirmBox, debounce, timeAgo, fmtSize, lastSeenText } from './ui.js';
+import { SECTIONS, openWallpaperPicker, setThumb } from './wallpaper.js';
+import { showRecovery } from './auth.js';
+
+const ACCENTS = ['#8b5cf6', '#3b82f6', '#06b6d4', '#10b981', '#84cc16', '#f59e0b', '#f43f5e', '#ec4899'];
+
+export function renderSettings(el) {
+  const me = state.me;
+  const p = prefs();
+  const standalone = window.matchMedia('(display-mode: standalone)').matches || navigator.standalone;
+  el.innerHTML = `<div class="page narrow settings">
+    <section class="card me-card">
+      <label class="me-av" title="Change photo">${avatar(me, 84)}<span class="cam">${icon('image', 18)}</span>
+        <input type="file" accept="image/jpeg,image/png,image/webp,image/gif,image/avif" hidden></label>
+      <div class="me-info"><h2>${esc(me.displayName)} ${roleBadge(me)}</h2><p>@${esc(me.username)}</p>${me.bio ? `<p class="muted small">${esc(me.bio)}</p>` : ''}</div>
+      <button class="btn ghost sm" data-a="profile">${icon('edit', 16)} Edit</button>
+    </section>
+
+    <section class="card set-group"><h4>Account</h4>
+      <button class="set-row" data-a="profile">${icon('user')}<span>Name, username & bio</span><em>@${esc(me.username)}</em></button>
+      <button class="set-row" data-a="identity">${icon('dice')}<span>Roll a new random identity</span><em>gamer tag</em></button>
+      ${me.avatar ? `<button class="set-row" data-a="rm-photo">${icon('trash')}<span>Remove profile photo</span></button>` : ''}
+      <a class="set-row" href="#/u/${esc(me.username)}">${icon('open')}<span>View my public profile</span></a>
+      <button class="set-row" data-a="copy-link">${icon('link')}<span>Copy my chat link</span><em>/#/@${esc(me.username)}</em></button>
+      <a class="set-row" href="#/saved">${icon('saved')}<span>Saved posts</span></a>
+      <a class="set-row" href="#/stats">${icon('chart')}<span>Nexus Stats</span><em>dashboard</em></a>
+    </section>
+
+    <section class="card set-group"><h4>Chat settings</h4>
+      <div class="set-sub">${icon('wallpaper')}<span>Wallpapers <small>Each section can have its own. 4K–8K anime, photos, built-in art or your own image.</small></span></div>
+      <div class="wp-sections">${SECTIONS.map((s) => `<button class="wp-sec" data-wp="${s.key}"><span class="wp-sec-thumb"></span><span>${esc(s.label)}</span></button>`).join('')}</div>
+      <div class="set-row static">${icon('palette')}<span>Theme</span>
+        <div class="seg" data-pref="theme">${[['dark', 'Dark'], ['light', 'Light'], ['amoled', 'AMOLED'], ['terminal', 'Terminal']].map(([v, l]) => `<button data-v="${v}" class="${p.theme === v ? 'on' : ''}">${l}</button>`).join('')}</div></div>
+      <div class="set-row static"><span class="dot-ic" style="background:${p.accent}"></span><span>Accent colour</span>
+        <div class="accents">${ACCENTS.map((c) => `<button class="acc ${p.accent === c ? 'on' : ''}" data-acc="${c}" style="background:${c}" aria-label="${c}"></button>`).join('')}</div></div>
+      <label class="set-row static"><span class="aa">Aa</span><span>Text size <b class="fs-val">${p.fontSize}</b></span>
+        <input type="range" min="13" max="20" value="${p.fontSize}" class="fs-range"></label>
+      <label class="set-row static">${icon('terminal')}<span>Technical view <small>Show IDs, exact sizes & MIME types, UTC timestamps, word counts and a live latency meter.</small></span><input type="checkbox" class="switch" data-pref-toggle="tech" ${p.tech ? 'checked' : ''}></label>
+      <button class="set-row" data-a="palette">${icon('command')}<span>Command palette & shortcuts</span><em>Ctrl K · ?</em></button>
+    </section>
+
+    <section class="card set-group"><h4>Privacy & security</h4>
+      <div class="set-row static">${icon('private')}<span>Who can message me</span>
+        <div class="seg" data-me="dmPrivacy"><button data-v="everyone" class="${me.dmPrivacy === 'everyone' ? 'on' : ''}">Everyone</button><button data-v="nobody" class="${me.dmPrivacy === 'nobody' ? 'on' : ''}">Nobody</button></div></div>
+      <label class="set-row static">${icon('shield')}<span>Show my last seen & online <small>If off, others see “last seen recently”.</small></span><input type="checkbox" class="switch" data-me-toggle="showSeen" ${me.showSeen ? 'checked' : ''}></label>
+      <button class="set-row" data-a="password">${icon('key')}<span>Change password</span></button>
+      <button class="set-row" data-a="recovery">${icon('shield')}<span>New recovery code</span><em>for password reset</em></button>
+      <button class="set-row" data-a="sessions">${icon('devices')}<span>Devices</span><em>logged-in sessions</em></button>
+      <div class="set-row static">${icon('lock')}<span>Secret chats <small>End-to-end encrypted (ECDH P-256 + AES-256-GCM). Nothing is stored on the server or this device — messages live only in the open tab, with optional self-destruct timers. Start one from anyone's profile, the 🔒 in a private chat, or Ctrl K → @username.</small></span></div>
+    </section>
+
+    <section class="card set-group"><h4>Notifications</h4>
+      <label class="set-row static">${icon('bell')}<span>Message sound</span><input type="checkbox" class="switch" data-pref-toggle="sound" ${p.sound ? 'checked' : ''}></label>
+      <label class="set-row static">${icon('bell')}<span>Pop-up notifications <small>New group & private messages while the app is open in the background.</small></span><input type="checkbox" class="switch" data-a-toggle="notify" ${p.notify && 'Notification' in window && Notification.permission === 'granted' ? 'checked' : ''}></label>
+    </section>
+
+    <section class="card set-group"><h4>Data & storage</h4>
+      <div class="set-row static">${icon('data')}<span>Storage on this device</span><em class="storage-used">…</em></div>
+      <button class="set-row" data-a="clear-cache">${icon('trash')}<span>Clear saved wallpapers & cache</span></button>
+    </section>
+
+    <section class="card set-group"><h4>App</h4>
+      <button class="set-row" data-a="install">${icon('install')}<span>${standalone ? 'App installed ✓' : 'Install NoteNexus app'}</span><em>${standalone ? '' : 'Android · iPhone · Windows · Mac'}</em></button>
+      ${me.role === 'admin' ? `<button class="set-row" data-a="members">${icon('crown')}<span>Members & roles</span><em>admin</em></button>` : ''}
+      <div class="set-row static">${icon('notes')}<span>NoteNexus 1.1 <small>Your role: ${me.role === 'admin' ? 'Admin' : me.role === 'editor' ? 'News editor' : 'Member'}</small></span></div>
+    </section>
+
+    <button class="btn danger block logout" data-a="logout">${icon('logout', 18)} Log out</button>
+  </div>`;
+
+  $$('.wp-sec', el).forEach((b) => setThumb($('.wp-sec-thumb', b), b.dataset.wp));
+  const onPrefs = () => $$('.wp-sec', el).forEach((b) => setThumb($('.wp-sec-thumb', b), b.dataset.wp));
+  window.addEventListener('nn:prefs', onPrefs);
+
+  if (navigator.storage?.estimate) {
+    navigator.storage.estimate().then((e) => { $('.storage-used', el).textContent = fmtSize(e.usage || 0); }).catch(() => {});
+  }
+
+  $('.me-av input', el).onchange = async (e) => {
+    const file = e.target.files[0];
+    if (!file) return;
+    const fd = new FormData();
+    fd.append('file', file);
+    try { const r = await upload('/api/me/avatar', fd); setMe(r.user); toast('Photo updated'); renderSettings(el); } catch (err) { errToast(err); }
+  };
+
+  el.addEventListener('click', async (e) => {
+    const wp = e.target.closest('[data-wp]');
+    if (wp) { openWallpaperPicker(wp.dataset.wp); return; }
+    const seg = e.target.closest('.seg button');
+    if (seg) {
+      const box = seg.parentElement;
+      $$('button', box).forEach((b) => b.classList.toggle('on', b === seg));
+      if (box.dataset.pref) savePrefs({ [box.dataset.pref]: seg.dataset.v });
+      if (box.dataset.me) await patchMe({ [box.dataset.me]: seg.dataset.v });
+      return;
+    }
+    const acc = e.target.closest('[data-acc]');
+    if (acc) {
+      $$('.acc', el).forEach((b) => b.classList.toggle('on', b === acc));
+      $('.dot-ic', el).style.background = acc.dataset.acc;
+      savePrefs({ accent: acc.dataset.acc });
+      return;
+    }
+    const a = e.target.closest('[data-a]')?.dataset.a;
+    if (!a) return;
+    const actions = {
+      profile: () => editProfile(() => renderSettings(el)),
+      identity: () => rollIdentity(() => renderSettings(el)),
+      'rm-photo': async () => { try { const r = await api('/api/me/avatar', { method: 'DELETE' }); setMe(r.user); renderSettings(el); } catch (err) { errToast(err); } },
+      password: changePassword,
+      recovery: newRecovery,
+      sessions: showSessions,
+      'clear-cache': async () => {
+        if ('caches' in window) for (const k of await caches.keys()) if (k.includes('wallpapers')) await caches.delete(k);
+        toast('Saved wallpapers cleared. They download again when needed.');
+        navigator.storage?.estimate?.().then((x) => { $('.storage-used', el).textContent = fmtSize(x.usage || 0); });
+      },
+      install: installApp,
+      palette: async () => (await import('./palette.js')).showShortcuts(),
+      'copy-link': async () => { const { copyText } = await import('./ui.js'); copyText(`${location.origin}/#/@${me.username}`); },
+      members: showMembers,
+      logout: async () => {
+        if (!(await confirmBox('Log out on this device? You will need your username and password to come back.', { okText: 'Log out', danger: true }))) return;
+        await api('/api/auth/logout', { method: 'POST' }).catch(() => {});
+        location.hash = '';
+        location.reload();
+      },
+    };
+    actions[a]?.();
+  });
+
+  el.addEventListener('change', async (e) => {
+    const t = e.target;
+    if (t.dataset.prefToggle) savePrefs({ [t.dataset.prefToggle]: t.checked });
+    if (t.dataset.meToggle) await patchMe({ [t.dataset.meToggle]: t.checked });
+    if (t.dataset.aToggle === 'notify') {
+      if (t.checked) {
+        if (!('Notification' in window)) { toast('This browser does not support notifications', 'error'); t.checked = false; return; }
+        const perm = await Notification.requestPermission();
+        if (perm !== 'granted') { toast('Notifications are blocked in your browser settings', 'error'); t.checked = false; savePrefs({ notify: false }); return; }
+      }
+      savePrefs({ notify: t.checked });
+    }
+  });
+  const fs = $('.fs-range', el);
+  fs.oninput = () => { $('.fs-val', el).textContent = fs.value; savePrefs({ fontSize: Number(fs.value) }); };
+
+  return () => window.removeEventListener('nn:prefs', onPrefs);
+}
+
+async function patchMe(body) {
+  try { const r = await api('/api/me', { method: 'PATCH', body }); setMe(r.user); toast('Saved'); } catch (e) { errToast(e); }
+}
+
+function editProfile(done) {
+  const me = state.me;
+  const m = openModal({ title: 'Edit profile' });
+  m.body.innerHTML = `<form class="form">
+    <label class="field"><span>Display name</span><input name="displayName" maxlength="40" required value="${esc(me.displayName)}"></label>
+    <label class="field"><span>Username</span><div class="prefix-input"><i>@</i><input name="username" maxlength="32" required spellcheck="false" autocapitalize="off" value="${esc(me.username)}">
+      <button type="button" class="icon-btn" data-roll title="Suggest">${icon('dice', 20)}</button></div>
+      <small class="check">5–32 letters, numbers or _. People can find you by it. Use it to log in.</small></label>
+    <div class="chips sugg"></div>
+    <label class="field"><span>Bio</span><textarea name="bio" maxlength="140" rows="2" placeholder="Gamer, coder, 3rd-year CSE…">${esc(me.bio)}</textarea></label>
+    <div class="row-end"><button type="button" class="btn ghost" data-cancel>Cancel</button><button class="btn primary">Save</button></div></form>`;
+  const f = $('form', m.el);
+  const out = $('.check', m.el);
+  const check = debounce(async () => {
+    const u = f.username.value.trim();
+    if (u === me.username) { out.textContent = 'This is your current username.'; out.className = 'check'; return; }
+    try {
+      const r = await api(`/api/names/check?u=${encodeURIComponent(u)}`);
+      out.textContent = r.ok ? '✓ Available' : r.reason;
+      out.className = `check ${r.ok ? 'ok' : 'bad'}`;
+    } catch { /* ignore */ }
+  }, 350);
+  f.username.oninput = check;
+  $('[data-roll]', m.el).onclick = async () => {
+    try {
+      const { names } = await api('/api/names/suggest?n=6');
+      $('.sugg', m.el).innerHTML = names.map((n) => `<button type="button" class="chip" data-u="${esc(n.username)}">@${esc(n.username)}</button>`).join('');
+    } catch (e) { errToast(e); }
+  };
+  $('.sugg', m.el).onclick = (e) => { const c = e.target.closest('[data-u]'); if (c) { f.username.value = c.dataset.u; check(); } };
+  $('[data-cancel]', m.el).onclick = () => m.close();
+  f.onsubmit = async (e) => {
+    e.preventDefault();
+    try {
+      const r = await api('/api/me', { method: 'PATCH', body: { displayName: f.displayName.value, username: f.username.value.trim(), bio: f.bio.value } });
+      setMe(r.user);
+      toast(r.user.username !== me.username ? `You are now @${r.user.username}. Use it next time you log in.` : 'Profile saved');
+      m.close();
+      done();
+    } catch (err) { errToast(err); }
+  };
+}
+
+async function rollIdentity(done) {
+  try {
+    const { names } = await api('/api/names/suggest?n=6');
+    const m = openModal({ title: 'New random identity' });
+    m.body.innerHTML = `<p class="muted small">Pick one. Your posts and chats stay — only your name, username and avatar colour change.</p>
+      <div class="user-list">${names.map((n, i) => `<button class="user-row" data-i="${i}">${avatar({ displayName: n.displayName, seed: n.username }, 42)}<span><b>${esc(n.displayName)}</b><small>@${esc(n.username)}</small></span></button>`).join('')}</div>`;
+    $('.user-list', m.el).onclick = async (e) => {
+      const b = e.target.closest('[data-i]');
+      if (!b) return;
+      const n = names[Number(b.dataset.i)];
+      try {
+        const r = await api('/api/me', { method: 'PATCH', body: { username: n.username, displayName: n.displayName, regenSeed: true } });
+        setMe(r.user);
+        toast(`You are now @${n.username}. Use it to log in on other devices.`, 'info', 5000);
+        m.close();
+        done();
+      } catch (err) { errToast(err); }
+    };
+  } catch (e) { errToast(e); }
+}
+
+function changePassword() {
+  const m = openModal({ title: 'Change password' });
+  m.body.innerHTML = `<form class="form">
+    <label class="field"><span>Current password</span><input name="current" type="password" required autocomplete="current-password"></label>
+    <label class="field"><span>New password</span><input name="next" type="password" minlength="6" required autocomplete="new-password"></label>
+    <label class="field"><span>Repeat new password</span><input name="next2" type="password" minlength="6" required autocomplete="new-password"></label>
+    <p class="muted small">Other devices will be logged out.</p>
+    <div class="row-end"><button class="btn primary">Change</button></div></form>`;
+  const f = $('form', m.el);
+  f.onsubmit = async (e) => {
+    e.preventDefault();
+    if (f.next.value !== f.next2.value) { toast('New passwords do not match', 'error'); return; }
+    try { await api('/api/me/password', { method: 'POST', body: { current: f.current.value, next: f.next.value } }); toast('Password changed'); m.close(); } catch (err) { errToast(err); }
+  };
+}
+
+function newRecovery() {
+  const m = openModal({ title: 'New recovery code' });
+  m.body.innerHTML = `<form class="form"><p class="muted small">Your old recovery code will stop working.</p>
+    <label class="field"><span>Password</span><input name="password" type="password" required autocomplete="current-password"></label>
+    <div class="row-end"><button class="btn primary">Create code</button></div></form>`;
+  $('form', m.el).onsubmit = async (e) => {
+    e.preventDefault();
+    try {
+      const r = await api('/api/me/recovery', { method: 'POST', body: { password: e.target.password.value } });
+      m.close();
+      showRecovery(r.recoveryCode);
+    } catch (err) { errToast(err); }
+  };
+}
+
+async function showSessions() {
+  const m = openModal({ title: 'Devices' });
+  const draw = async () => {
+    try {
+      const { sessions } = await api('/api/me/sessions');
+      m.body.innerHTML = `<div class="user-list">${sessions.map((s) => `<div class="user-row">${icon('devices', 26)}<span><b>${esc(deviceName(s.device))}${s.current ? ' · this device' : ''}</b>
+          <small>Active ${timeAgo(s.lastUsed)} · since ${new Date(s.createdAt).toLocaleDateString()}</small></span>
+          ${s.current ? '' : `<button class="btn ghost sm" data-end="${s.id}">End</button>`}</div>`).join('')}</div>
+        ${sessions.length > 1 ? '<button class="btn danger block" data-end="others">Log out all other devices</button>' : ''}`;
+    } catch (e) { m.body.innerHTML = `<p>${esc(e.message)}</p>`; }
+  };
+  m.body.onclick = async (e) => {
+    const b = e.target.closest('[data-end]');
+    if (!b) return;
+    try { await api(`/api/me/sessions/${b.dataset.end}`, { method: 'DELETE' }); toast('Logged out'); draw(); } catch (err) { errToast(err); }
+  };
+  draw();
+}
+function deviceName(ua) {
+  const os = /Android/.test(ua) ? 'Android' : /iPhone|iPad/.test(ua) ? 'iPhone / iPad' : /Windows/.test(ua) ? 'Windows' : /Mac OS/.test(ua) ? 'Mac' : /Linux/.test(ua) ? 'Linux' : 'Device';
+  const br = /Edg\//.test(ua) ? 'Edge' : /OPR\//.test(ua) ? 'Opera' : /Chrome\//.test(ua) ? 'Chrome' : /Firefox\//.test(ua) ? 'Firefox' : /Safari\//.test(ua) ? 'Safari' : 'Browser';
+  return `${br} on ${os}`;
+}
+
+export async function installApp() {
+  if (window.matchMedia('(display-mode: standalone)').matches || navigator.standalone) { toast('NoteNexus is already installed on this device ✓'); return; }
+  if (state.installEvent) {
+    state.installEvent.prompt();
+    const { outcome } = await state.installEvent.userChoice;
+    if (outcome === 'accepted') toast('Installing NoteNexus…');
+    state.installEvent = null;
+    window.dispatchEvent(new Event('nn:install'));
+    return;
+  }
+  const ios = /iPhone|iPad|iPod/.test(navigator.userAgent);
+  openModal({
+    title: 'Install the app',
+    body: ios
+      ? '<ol class="steps"><li>Open this site in <b>Safari</b>.</li><li>Tap the <b>Share</b> button (square with arrow).</li><li>Choose <b>Add to Home Screen</b> → <b>Add</b>.</li></ol>'
+      : `<ol class="steps"><li><b>Android (Chrome):</b> menu ⋮ → <b>Install app</b> / <b>Add to Home screen</b>.</li>
+         <li><b>Windows / Mac (Chrome or Edge):</b> click the install icon ⊕ at the right end of the address bar, or menu → <b>Apps → Install NoteNexus</b>.</li>
+         <li>The site must be opened over <b>https://</b> (or localhost) for the install option to appear.</li></ol>`,
+  });
+}
+
+async function showMembers() {
+  const m = openModal({ title: 'Members & roles', wide: true });
+  try {
+    const { users } = await api('/api/admin/users');
+    m.body.innerHTML = `<p class="muted small"><b>Admin</b>: full control, delete anything, pin posts. <b>News editor</b>: can post & pin Campus Radar news. <b>Member</b>: everything else.</p>
+      <div class="user-list">${users.map((u) => `<div class="user-row">${avatar(u, 42)}<span><b>${esc(u.displayName)}</b><small>@${esc(u.username)} · ${esc(u.online === null ? 'hidden' : lastSeenText(u))}</small></span>
+        <select data-uid="${u.id}" ${u.id === state.me.id ? 'title="You"' : ''}><option value="member">Member</option><option value="editor">News editor</option><option value="admin">Admin</option></select></div>`).join('')}</div>`;
+    users.forEach((u) => { $(`select[data-uid="${u.id}"]`, m.el).value = u.role; });
+    m.body.onchange = async (e) => {
+      const s = e.target.closest('select[data-uid]');
+      if (!s) return;
+      try { await api(`/api/admin/users/${s.dataset.uid}`, { method: 'PATCH', body: { role: s.value } }); toast('Role updated'); } catch (err) { errToast(err); }
+    };
+  } catch (e) { m.body.innerHTML = `<p>${esc(e.message)}</p>`; }
+}

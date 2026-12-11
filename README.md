@@ -1,0 +1,135 @@
+# NoteNexus
+
+A website and installable app for a college crew to share **notes, blogs and campus news**. It includes one group chat, private chats and per-section **4K–8K wallpapers**.
+
+## What's inside
+
+| Section | What it does |
+|---|---|
+| **Blogs** | Write posts with simple formatting (bold, italic, code, lists, links). Others react with emoji and comment, with replies. |
+| **Notes Library** | Upload images, PDF, Word, PowerPoint, Excel, text, code and zip files (up to 10 per post, 50 MB each). Filter by file type and subject. PDFs preview inline on desktop. |
+| **Group – The Lobby** | One group chat for everyone. Replies, reactions, edit/delete, files and images, paste a screenshot, drag and drop. |
+| **Private** | One-to-one chats, **🔒 Secret chats** (end-to-end encrypted, nothing stored) and **Saved Messages**, a private space only you can see. Find anyone by **@username** right in the list. |
+| **Campus Radar** (news) | Study, Jobs, Internships, Tech, Exams, Events and Scholarships news. Posts can have an apply link and a deadline countdown, and can be pinned. Only admins and news editors can post; everyone can react and comment. |
+| **Search** | One box that searches blogs, notes, news, file names, people and your own chats. Filters: `from:@user`, `in:notes`, `in:chats`, `type:pdf`, `#tag`. |
+| **Saved** | Bookmark any blog, note or news post and find it later. Only you see your list. |
+| **Nexus Stats** | Community dashboard: members online, posts, activity over 14 days, storage by file type, top tags and contributors, plus live system diagnostics. |
+| **Settings** | Profile, username, theme, accent colour, text size, wallpapers per section, privacy, password, devices, notifications, install app, and member roles (admin). |
+
+### New in 1.1
+- **Pin a comment.** The post's author (or an admin) can pin one comment to the top of the discussion.
+- **Chat by username.** Search `@username` in Private, Search, or the command palette, then tap ✈ to message or 🔒 for a secret chat. Share links like `https://your-site/#/@YourName` that open a chat with you.
+- **Secret chats**, like Telegram's:
+  - Keys are made in the browser (ECDH P-256 → HKDF-SHA-256 → AES-256-GCM). The server only relays scrambled data, keeps it in memory until the other device picks it up, and never writes it to the database or disk.
+  - Messages live only in the open tab. There is no history and no drafts, and closing or reloading the tab wipes them.
+  - Optional **self-destruct timer**: 5 s to 1 day, counting from when the message is read.
+  - Both people can compare a **key fingerprint** (a colour grid plus code) to confirm nobody is in the middle.
+  - No forwarding, and the chat blurs when you switch apps.
+  - Photos and files up to 5 MB, encrypted.
+  - Secret chats need https (or localhost). One live secret chat is allowed per pair, and a server restart ends all secret chats.
+- **Chat upgrades:**
+  - Pinned message bar (in the group, admins only).
+  - "is typing…" indicator.
+  - ✓✓ read receipts in private chats.
+  - Swipe a message left to reply (phone).
+  - Drafts are kept per chat.
+  - Message IDs show in technical view.
+- **Posts:**
+  - View counts (unique members).
+  - Sort by Latest / Top / Discussed / Viewed.
+  - Bookmarks.
+  - "Copy as Markdown".
+  - Code blocks with syntax highlighting, a language label and a Copy button.
+  - `||spoilers||`.
+- **Technical view** (Settings → Chat settings, or Ctrl K): shows post/file/message IDs, exact bytes and MIME types, UTC timestamps, word count and read time, and a live latency meter.
+- **Terminal theme**: green-on-black monospace.
+- **Command palette** (**Ctrl/⌘ K**): jump anywhere, switch theme, start a post, or type `@username` to chat. Other shortcuts:
+  - `/` opens search.
+  - `?` shows help.
+  - `g` then `b`/`n`/`g`/`p`/`r`/`s`/`t` jumps to a section.
+- **Offline banner** and connection status.
+
+### Identity, no real names
+- Signing up gives you a **random tech/gamer tag** such as `@xNullFalconx` or *Cosmic Hunter*. Roll the dice for more, or type your own.
+- No email or phone number is needed. The username must be unique, and you can change it at any time in Settings, like Telegram.
+- **You log in once per device.** The session lasts a year and renews itself while you use it.
+- After sign-up you get a **recovery code**, the only way to reset a forgotten password. Keep it safe.
+- The **first account created becomes the admin.** The admin can make others *News editor* or *Admin* in Settings → Members & roles.
+
+### Wallpapers
+- Each section (Blogs, Notes, Group, Private, News, everywhere else) can have its own wallpaper.
+- **Anime 4K–8K**: an in-app search of [wallhaven.cc](https://wallhaven.cc). It is forced to safe-for-work and also filters out suggestive tags. Choose 4K, 5K or 8K, and Phone (portrait), Desktop (landscape) or Any.
+- **Photos 4K–8K**: free photos from Lorem Picsum (Unsplash photographers), delivered in your screen's shape.
+- **Built-in**: 8 original wallpapers drawn in code (Nexus Doodle, Sakura Dusk, Neon Horizon, Starfall, Aurora, Ocean Shrine, Rain City, Paper). They stay sharp at any resolution.
+- **Colours / gradients**, or **upload your own** image (up to 60 MB).
+- **Adjust for mobile**: drag to move the focus point, pinch or scroll to zoom, and set blur and dim. Phone (portrait) and desktop (landscape) each remember their own position.
+- Big images are saved on the device after the first download, so they don't use data again.
+
+## Run it on your PC
+
+Needs **Node.js 22.13 or newer** (download the LTS from https://nodejs.org).
+
+```bash
+cd NoteNexus
+npm install
+npm start
+```
+
+Open http://localhost:3000, create the first account (it becomes admin), and share the link.
+
+Settings (environment variables):
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `PORT` | `3000` | Port to listen on |
+| `DATA_DIR` | `./data` | Where the database (`notenexus.db`) and uploads are stored. **Back this folder up.** |
+| `MAX_UPLOAD_MB` | `50` | Max size per uploaded file |
+| `COOKIE_SECURE` | off | Set `1` to force Secure cookies (only if the site is always https) |
+
+## Put it online
+
+See **[DEPLOY.md](DEPLOY.md)** for a step-by-step guide to running it on your own Linux server (Docker or plain Node, with https via Caddy, Nginx or a Cloudflare Tunnel).
+
+
+The app is a single Node server with a built-in SQLite database. It has no external database or services to set up.
+
+**Docker** (for example on your own server behind a Cloudflare Tunnel or other reverse proxy):
+
+```bash
+docker compose up -d --build
+```
+
+Data lives in the `notenexus-data` volume. To join an existing external `proxy` network (cloudflared), uncomment the `networks` lines in `docker-compose.yml` and remove `ports`. Then point the tunnel at `http://notenexus:3000`.
+
+It also runs on any host that keeps a Node process and a disk, such as a VPS, Render (with a persistent disk) or Railway. Hosts without a persistent disk would lose uploads on every restart.
+
+## Install as an app (download & use)
+
+NoteNexus is a **Progressive Web App**. Once it is online over **https**:
+
+- **Android (Chrome)**: menu ⋮ → *Install app*, or tap the install button in the app.
+- **iPhone (Safari)**: Share → *Add to Home Screen*.
+- **Windows / Mac (Chrome or Edge)**: the install icon in the address bar, or the *Install the app* card in the sidebar.
+
+It opens full-screen with its own icon, shows unread counts, and works offline for the app shell.
+
+To publish a real **Android APK / Play Store** listing later, put your https URL into https://www.pwabuilder.com. It packages this same PWA without code changes.
+
+## Project layout
+
+```
+server/server.js   API, auth, uploads, chats, search, stats, wallpaper proxy
+server/secret.js   memory-only relay for end-to-end encrypted secret chats
+server/db.js       SQLite schema (node:sqlite, no native packages)
+server/names.js    random tech/gamer name generator
+public/            the whole frontend (no build step): index.html, css/, js/, sw.js, manifest, icons
+```
+
+## Security notes
+- Passwords are hashed with scrypt. Sessions are random tokens stored hashed, in an HttpOnly, SameSite cookie.
+- Every write request needs a custom header (CSRF guard), and the site sends a strict Content-Security-Policy.
+- Upload types are allow-listed, and executables are rejected. Only images and PDFs are shown inline; everything else downloads.
+- Private-chat and Saved-Messages files are visible only to the people in that chat.
+- Logins, posts, messages and reactions are rate-limited.
+- Secret chats are end-to-end encrypted in the browser. The relay holds only ciphertext, in RAM, and deletes each message as soon as it is delivered. Pending invites and idle chats expire after 24 hours.
+- Run a **single instance**: secret chats and "typing…" live in memory, so do not load-balance across several copies.

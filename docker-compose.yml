@@ -1,0 +1,22 @@
+services:
+  notenexus:
+    build: .
+    container_name: notenexus
+    restart: unless-stopped
+    environment:
+      - PORT=3000
+      # Cookies are marked Secure automatically when the proxy says the request was https.
+      # Set COOKIE_SECURE=1 only if the site is never opened over plain http.
+      - MAX_UPLOAD_MB=50
+    volumes:
+      - notenexus-data:/app/data   # database + uploaded files live here: back this up
+    ports:
+      - "3000:3000"              # remove this if you only reach it through a tunnel on the proxy network
+    # networks: [proxy]          # uncomment to join an existing external "proxy" network (e.g. cloudflared)
+
+volumes:
+  notenexus-data:
+
+# networks:
+#   proxy:
+#     external: true
