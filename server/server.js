@@ -202,7 +202,7 @@ function decorateMessages(rows, viewer) {
     createdAt: r.created_at,
     editedAt: r.edited_at,
     author: authorOf(r),
-    replyTo: r.reply_to ? (replies.get(r.reply_to) || { id: r.reply_to, body: 'Deleted message', author: '' }) : null,
+    replyTo: r.reply_to ? (replies.get(r.reply_to) || { id: r.reply_to, body: 'Deleted message', author: '', deleted: true }) : null,
     reactions: reacts.get(r.id),
     files: files.get(r.id),
     mine: r.user_id === viewer.id,
@@ -937,10 +937,25 @@ app.get('/api/chats/:chat/messages', requireUser, (req, res) => {
   const key = chatKeyFor(req.user, req.params.chat);
   const after = intOrNull(req.query.after);
   const before = intOrNull(req.query.before);
+  const to = intOrNull(req.query.to); // jump to a message: load everything older than `before` down to `to` (no gaps)
   let rows;
+  let missing = false;
+  let more = null;
   const vis = gb.visibleSql(req.user);
   if (after) rows = all(`${MSG_SELECT} WHERE m.chat_key = ? AND ${vis} AND m.id > ? ORDER BY m.id LIMIT 200`, key, after);
-  else rows = all(`${MSG_SELECT} WHERE m.chat_key = ? AND ${vis} ${before ? 'AND m.id < ?' : ''} ORDER BY m.id DESC LIMIT 50`, key, ...(before ? [before] : [])).reverse();
+  else if (before && to) {
+    if (!one(`SELECT 1 FROM messages m WHERE m.id = ? AND m.chat_key = ? AND ${vis}`, to, key)) { rows = []; missing = true; more = true; }
+    else {
+      // Newest first, so the loaded history stays continuous even if the target is very far back (client repeats).
+      rows = all(`${MSG_SELECT} WHERE m.chat_key = ? AND ${vis} AND m.id < ? AND m.id >= ? ORDER BY m.id DESC LIMIT 1000`, key, before, to);
+      if (rows.length && rows[rows.length - 1].id === to) {
+        // Reached it: add a little context above the target.
+        rows = rows.concat(all(`${MSG_SELECT} WHERE m.chat_key = ? AND ${vis} AND m.id < ? ORDER BY m.id DESC LIMIT 10`, key, to));
+      }
+      rows.reverse();
+      more = rows.length ? !!one(`SELECT 1 FROM messages m WHERE m.chat_key = ? AND ${vis} AND m.id < ? LIMIT 1`, key, rows[0].id) : true;
+    }
+  } else rows = all(`${MSG_SELECT} WHERE m.chat_key = ? AND ${vis} ${before ? 'AND m.id < ?' : ''} ORDER BY m.id DESC LIMIT 50`, key, ...(before ? [before] : [])).reverse();
   let peer = null;
   const m = /^dm-(\d+)$/.exec(req.params.chat);
   if (m && key.startsWith('dm:')) {
@@ -959,7 +974,7 @@ app.get('/api/chats/:chat/messages', requireUser, (req, res) => {
     peerRead = one('SELECT last_id FROM chat_reads WHERE user_id = ? AND chat_key = ?', a === req.user.id ? b : a, key)?.last_id || 0;
   }
   res.json({
-    messages: decorateMessages(rows, req.user), peer, changed, deleted, serverTime: now(), more: !after && rows.length === 50,
+    messages: decorateMessages(rows, req.user), peer, changed, deleted, serverTime: now(), more: more ?? (!after && rows.length === 50), missing,
     pinned: pinnedOf(key), typing: typingIn(key, req.user.id), peerRead,
     group: key === 'group' ? gb.stateFor(req.user) : null,
   });
@@ -1397,7 +1412,9 @@ app.get('/sw.js', (_req, res) => {
 });
 app.use(express.static(PUBLIC, {
   setHeaders(res, file) {
-    if (file.endsWith('.html')) res.set('Cache-Control', 'no-cache');
+    // App code, manifest and page: always revalidated (ETag → cheap 304), so a deploy is visible at once,
+    // also through Cloudflare. Images keep a normal cache; icon files get a new name when they change.
+    if (/\.(html|js|css|webmanifest|json)$/.test(file)) res.set('Cache-Control', 'no-cache');
     else res.set('Cache-Control', 'public, max-age=3600');
   },
 }));

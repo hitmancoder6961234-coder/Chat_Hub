@@ -116,7 +116,7 @@ h1, h2, h3, h4 { margin: 0; line-height: 1.25; }
 .boot { height: 100%; display: grid; place-content: center; justify-items: center; gap: 14px; color: var(--muted); }
 .boot-logo, .logo {
   width: 54px; height: 54px; border-radius: 16px;
-  background: url("/icons/icon.svg") center / cover no-repeat;
+  background: url("/icons/cd-logo-256.png") center / cover no-repeat;
   box-shadow: 0 0 30px color-mix(in srgb, var(--accent) 50%, transparent);
 }
 .boot-logo { animation: pulse 1.4s ease-in-out infinite; }
@@ -566,8 +566,12 @@ body.in-chat .app { grid-template-rows: 1fr; }
 .m-time { float: right; margin: 6px 0 -4px 10px; font-size: 11px; opacity: .7; white-space: nowrap; position: relative; top: 2px; }
 .msg .reacts { padding-top: 3px; }
 .msg .react { height: 26px; padding: 0 8px; font-size: 13.5px; background: var(--glass-strong); }
-.msg.flash .bubble { animation: flash 1.1s ease; }
-@keyframes flash { 30% { box-shadow: 0 0 0 4px var(--accent); } }
+/* Jump-to-message highlight (~2.6 s); --flash-delay keeps it running smoothly across re-renders. */
+.msg.flash .bubble, .msg.flash.term-msg .m-col { animation: flash 2.6s ease both; animation-delay: var(--flash-delay, 0ms); }
+.msg.flash { animation: flash-row 2.6s ease both; animation-delay: var(--flash-delay, 0ms); border-radius: 14px; }
+@keyframes flash { 0%, 70% { box-shadow: 0 0 0 3px var(--accent), 0 0 22px color-mix(in srgb, var(--accent) 55%, transparent); } 100% { box-shadow: 0 0 0 0 transparent; } }
+@keyframes flash-row { 0%, 70% { background: color-mix(in srgb, var(--accent) 16%, transparent); } 100% { background: transparent; } }
+.m-reply.gone span { font-style: italic; opacity: .75; }
 .jump { position: absolute; right: 14px; bottom: 90px; z-index: 3; width: 46px; height: 46px; border-radius: 50%; background: var(--glass-strong); border: 1px solid var(--line); box-shadow: var(--shadow); display: grid; place-items: center; }
 .jump .ic { transform: rotate(-90deg); }
 .jump span { position: absolute; top: -6px; right: -4px; background: var(--accent); color: #fff; border-radius: 99px; font-size: 11px; font-weight: 800; padding: 0 6px; }

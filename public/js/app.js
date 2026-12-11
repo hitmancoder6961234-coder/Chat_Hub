@@ -245,7 +245,7 @@ function notify(p) {
     toast('🔒 You have a new secret chat invite — open Private to accept');
     if (prefs().sound) blip();
     if (document.hidden && prefs().notify && 'Notification' in window && Notification.permission === 'granted') {
-      new Notification('Secret chat invite', { body: 'Someone wants to start an end-to-end encrypted chat.', icon: '/icons/icon-192.png', tag: 'nn-secret' });
+      new Notification('Secret chat invite', { body: 'Someone wants to start an end-to-end encrypted chat.', icon: '/icons/cd-192.png', tag: 'nn-secret' });
     }
     if (currentKey.startsWith('private/')) window.dispatchEvent(new HashChangeEvent('hashchange'));
   }
@@ -258,7 +258,7 @@ function notify(p) {
   const inThatChat = (n.chat === 'group' && currentKey.startsWith('group/')) || (n.chat === 'dm' && currentKey.startsWith('private/dm-'));
   if (document.hidden) {
     if (prefs().notify && 'Notification' in window && Notification.permission === 'granted') {
-      const note = new Notification(n.chat === 'group' ? `${n.author} in The Lobby` : n.author, { body: n.body || '📎 Attachment', icon: '/icons/icon-192.png', tag: 'nn-msg' });
+      const note = new Notification(n.chat === 'group' ? `${n.author} in The Lobby` : n.author, { body: n.body || '📎 Attachment', icon: '/icons/cd-192.png', tag: 'nn-msg' });
       note.onclick = () => { window.focus(); location.hash = n.chat === 'group' ? '#/group' : '#/private'; };
     }
   } else if (!inThatChat) {

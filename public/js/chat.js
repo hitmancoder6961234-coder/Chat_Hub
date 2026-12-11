@@ -2,7 +2,7 @@
 import { api, upload } from './api.js';
 import { state } from './store.js';
 import {
-  $, esc, md, plain, icon, avatar, roleBadge, groupBadge, clock, dayLabel, timeAgo, fmtSize, FILE_ICON, toast, errToast,
+  $, $$, esc, md, plain, icon, avatar, roleBadge, groupBadge, clock, dayLabel, timeAgo, fmtSize, FILE_ICON, toast, errToast,
   openMenu, openLightbox, confirmBox, copyText, autosize, lastSeenText, openModal, debounce, isMobile,
 } from './ui.js';
 import { reactsHTML, EMOJIS } from './reactions.js';
@@ -70,11 +70,7 @@ function mountChat(host, chatId, { onBack, onActivity } = {}) {
     if (!st.pinned) return;
     pinBar.innerHTML = `${icon('pin', 18)}<span><b>Pinned message</b><small>${esc(plain(st.pinned.body) || (st.pinned.hasFile ? '📎 Attachment' : ''))}</small></span>`;
   }
-  pinBar.onclick = () => {
-    const t = st.pinned && $(`.msg[data-mid="${st.pinned.id}"]`, list);
-    if (t) { t.scrollIntoView({ behavior: 'smooth', block: 'center' }); t.classList.add('flash'); setTimeout(() => t.classList.remove('flash'), 1200); }
-    else if (st.pinned) toast('That message is further up — scroll to load older messages.');
-  };
+  pinBar.onclick = () => { if (st.pinned) navigateToMessage(st.pinned.id); };
   async function setPin(messageId) {
     try { const r = await api(`/api/chats/${chatId}/pin`, { method: 'POST', body: { messageId } }); st.pinned = r.pinned; showPin(); toast(messageId ? 'Pinned 📌' : 'Unpinned'); } catch (e) { errToast(e); }
   }
@@ -113,6 +109,16 @@ function mountChat(host, chatId, { onBack, onActivity } = {}) {
   const nearBottom = () => scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight < 120;
   const toBottom = () => { scroller.scrollTop = scroller.scrollHeight; };
 
+  // Highlight after jumping to a message. Kept in state so a re-render (new messages arriving) doesn't cut it short:
+  // the animation continues where it was (negative delay).
+  const FLASH_MS = 2600;
+  const flashAttr = (id) => {
+    if (st.flash?.id !== id) return '';
+    const elapsed = Date.now() - st.flash.at;
+    return elapsed < FLASH_MS ? ` style="--flash-delay:-${elapsed}ms"` : '';
+  };
+  const flashClass = (id) => (st.flash?.id === id && Date.now() - st.flash.at < FLASH_MS ? ' flash' : '');
+
   function msgHTML(m, prev, next) {
     const sameRun = (a, b) => a && b && a.author.id === b.author.id && Math.abs(a.createdAt - b.createdAt) < 5 * 60_000
       && new Date(a.createdAt).toDateString() === new Date(b.createdAt).toDateString();
@@ -125,7 +131,7 @@ function mountChat(host, chatId, { onBack, onActivity } = {}) {
     // Admin console: commands and the bot's private answers look like a Linux terminal.
     if (isGroup && ((m.visibleTo === 'staff' && m.body.startsWith('/')) || (m.author.bot && m.visibleTo === 'me'))) {
       const isCmd = !m.author.bot;
-      return `<div class="msg term-msg ${isCmd ? 'term-cmd' : 'term-out'} ${m.mine ? 'out' : 'in'}" data-mid="${m.id}"><div class="m-col">
+      return `<div class="msg term-msg ${isCmd ? 'term-cmd' : 'term-out'} ${m.mine ? 'out' : 'in'}${flashClass(m.id)}" data-mid="${m.id}"${flashAttr(m.id)}><div class="m-col">
         <div class="bubble term">
           ${isCmd ? `<div class="term-bar"><i></i><i></i><i></i><span>nexus — admin console</span><em>🛡️ admins only</em></div>` : ''}
           <div class="term-body">${isCmd
@@ -135,13 +141,13 @@ function mountChat(host, chatId, { onBack, onActivity } = {}) {
     }
     const visTag = m.visibleTo === 'staff' ? '<span class="vis-tag staff" title="Only the owner and admins can see this">🛡️ admins only</span>'
       : m.visibleTo === 'me' ? '<span class="vis-tag me" title="Nobody else can see this">👁️ only you</span>' : '';
-    return `<div class="msg ${m.mine ? 'out' : 'in'} ${first ? 'first' : ''} ${last ? 'last' : ''} ${m.author.bot ? 'from-bot' : ''} ${m.visibleTo ? 'vis-' + m.visibleTo : ''}" data-mid="${m.id}">
+    return `<div class="msg ${m.mine ? 'out' : 'in'} ${first ? 'first' : ''} ${last ? 'last' : ''} ${m.author.bot ? 'from-bot' : ''} ${m.visibleTo ? 'vis-' + m.visibleTo : ''}${flashClass(m.id)}" data-mid="${m.id}"${flashAttr(m.id)}>
       ${showAuthor ? `<div class="m-av">${last ? `<a href="#/u/${esc(m.author.username)}">${avatar(m.author, 34)}</a>` : ''}</div>` : ''}
       <div class="m-col">
         <div class="bubble ${onlyEmoji ? 'emoji-only' : ''} ${imgs.length && !m.body && !others.length ? 'media-only' : ''}">
           ${showAuthor && first ? `<a class="m-name" href="#/u/${esc(m.author.username)}" style="--h:${hue(m.author.seed)}">${esc(m.author.displayName)}</a><span class="m-user">@${esc(m.author.username)}</span>${isGroup ? groupBadge(m.author) : roleBadge(m.author)}` : ''}
           ${visTag}
-          ${m.replyTo ? `<button class="m-reply" data-jump="${m.replyTo.id}"><b>${esc(m.replyTo.author)}</b><span>${esc(plain(m.replyTo.body) || '📎 Attachment')}</span></button>` : ''}
+          ${m.replyTo ? `<button class="m-reply ${m.replyTo.deleted ? 'gone' : ''}" data-jump="${m.replyTo.id}"><b>${esc(m.replyTo.author)}</b><span>${m.replyTo.deleted ? '🚫 This message was deleted' : esc(plain(m.replyTo.body) || '📎 Attachment')}</span></button>` : ''}
           ${imgs.length ? `<div class="m-imgs n${Math.min(imgs.length, 4)}">${imgs.map((f, i) => `<button class="m-img" data-img="${i}"><img src="${esc(f.url)}" alt="${esc(f.name)}" loading="lazy" decoding="async"></button>`).join('')}</div>` : ''}
           ${others.map((f) => `<a class="m-file" href="${esc(f.url)}${f.kind === 'pdf' ? '' : '?download'}" ${f.kind === 'pdf' ? 'target="_blank" rel="noopener"' : 'download'}>
               <span class="f-ic k-${f.kind}">${FILE_ICON[f.kind] || '📎'}</span><span><b>${esc(f.name)}</b><small>${fmtSize(f.size)}</small></span></a>`).join('')}
@@ -257,6 +263,59 @@ function mountChat(host, chatId, { onBack, onActivity } = {}) {
     } catch (e) { errToast(e); }
   }
   $('.older button', root).onclick = older;
+
+  // ---------- jump to a message (quoted reply, pinned message, ...) by its id
+  // Loads older history down to the message if needed (continuous, no gaps), waits until it is rendered,
+  // scrolls it into the visible part of the chat (below the header / pinned bar, above the composer) and highlights it.
+  let navSeq = 0;
+  const frame = () => new Promise((r) => requestAnimationFrame(() => r()));
+  async function navigateToMessage(id) {
+    id = Number(id);
+    if (!id) return;
+    const seq = ++navSeq; // a newer jump cancels an older one still loading
+    if (!st.msgs.has(id)) {
+      if (st.firstId && id >= st.firstId) { toast('That message was deleted or is no longer available.'); return; }
+      scroller.dataset.loading = '1'; // stop the scroll-to-top loader from racing with us
+      const tId = setTimeout(() => toast('Loading older messages…'), 400);
+      try {
+        for (let guard = 0; guard < 50 && !st.msgs.has(id); guard++) {
+          const d = await api(`/api/chats/${chatId}/messages?before=${st.firstId || 2147483647}&to=${id}`);
+          if (seq !== navSeq || !st.alive) return;
+          if (d.missing) { toast('That message was deleted or is no longer available.'); return; }
+          st.more = d.more;
+          if (!d.messages.length) break;
+          add(d.messages);
+        }
+        render({ keepBottom: false, anchorOld: true });
+      } catch (e) { errToast(e); return; } finally { clearTimeout(tId); delete scroller.dataset.loading; }
+      if (!st.msgs.has(id)) { toast('That message was deleted or is no longer available.'); return; }
+    }
+    await frame(); await frame(); // rendered + laid out
+    if (seq !== navSeq) return;
+    const el = $(`.msg[data-mid="${id}"]`, list);
+    if (!el) { toast('That message is not available.'); return; }
+    st.flash = { id, at: Date.now() };
+    el.classList.remove('flash'); void el.offsetWidth; el.style.removeProperty('--flash-delay'); el.classList.add('flash');
+    const place = (behavior) => {
+      // Visible area of the chat = scroller minus anything overlapping it (header, pinned bar, composer, phone bars).
+      const sr = scroller.getBoundingClientRect();
+      let top = sr.top; let bottom = sr.bottom;
+      for (const o of $$('.chat-head, .pin-bar:not([hidden]), .composer-wrap', root)) {
+        const r = o.getBoundingClientRect();
+        if (!r.height) continue;
+        if (r.bottom > top && r.top <= top + 1) top = Math.max(top, r.bottom);
+        if (r.top < bottom && r.bottom >= bottom - 1) bottom = Math.min(bottom, r.top);
+      }
+      const r = el.getBoundingClientRect();
+      const room = bottom - top;
+      const delta = r.height > room - 24 ? r.top - top - 12 : (r.top + r.height / 2) - (top + room / 2);
+      scroller.scrollTo({ top: scroller.scrollTop + delta, behavior });
+    };
+    place('smooth');
+    // Images above it may still be loading and push it down: settle once more.
+    setTimeout(() => { if (seq === navSeq && el.isConnected) place('smooth'); }, 450);
+    setTimeout(() => { if (st.flash?.id === id) { st.flash = null; $(`.msg[data-mid="${id}"]`, list)?.classList.remove('flash'); } }, FLASH_MS + 50);
+  }
   scroller.addEventListener('scroll', () => {
     if (nearBottom()) { unseenBelow = 0; jump.hidden = true; } else if (scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight > 500) showJump();
     if (scroller.scrollTop < 40 && st.more && !scroller.dataset.loading) {
@@ -485,8 +544,7 @@ function mountChat(host, chatId, { onBack, onActivity } = {}) {
     if (img) { openLightbox(m.files.filter((f) => f.kind === 'image'), Number(img.dataset.img)); return; }
     const j = e.target.closest('[data-jump]');
     if (j) {
-      const t = $(`.msg[data-mid="${j.dataset.jump}"]`, list);
-      if (t) { t.scrollIntoView({ behavior: 'smooth', block: 'center' }); t.classList.add('flash'); setTimeout(() => t.classList.remove('flash'), 1200); }
+      navigateToMessage(Number(j.dataset.jump));
       return;
     }
     if (e.target.closest('a, .m-file')) return;

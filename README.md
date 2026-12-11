@@ -18,6 +18,18 @@ A website and installable app for a college crew to share **notes, blogs and cam
 | **Nexus Stats** | Community dashboard: members online, posts, activity over 14 days, storage by file type, top tags and contributors, plus live system diagnostics. |
 | **Settings** | Profile, username, theme, accent colour, text size, wallpapers per section, privacy, password, devices, notifications, install app, and member roles (admin). |
 
+### New in 1.7.2
+
+- **New Chat-Dock logo** (the "CD" chat mark) for the app, the browser tab, `favicon.ico`, the iPhone home-screen icon and the installed-app icons, including the Android "maskable" ones.
+- **Branding updates reach installed apps:**
+  - The icon files have new names, so no cache can keep showing old ones.
+  - App code, the manifest and the page are always checked for updates, which also applies through Cloudflare.
+  - The offline cache bypasses the browser's stored copies when it updates.
+- **Jump to quoted and pinned messages:**
+  - Tapping a quote or the pinned bar scrolls to the original message and highlights it for about 2.6 seconds.
+  - If the message isn't loaded yet, the older history is loaded first, without gaps.
+  - Quotes of deleted messages say "This message was deleted".
+
 ### New in 1.7
 
 - The app is renamed **Chat-Dock**, with a new logo. Installed apps pick up the new name and icon after their next update. Nothing else changed: accounts, logins and data stay as they are.
