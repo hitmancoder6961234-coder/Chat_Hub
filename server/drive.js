@@ -391,6 +391,11 @@ export function mountDrive(app, d) {
   async function streamDownload(f, res, { inline, cacheControl }) {
     try {
       const a = accountOf(f.owner_id);
+      // Google access was revoked or expired (found earlier through invalid_grant): say so on every later attempt
+      // too, not only on the request that found it. The caller words it for the owner or for other members.
+      if (a && a.status === 'revoked') {
+        throw new DriveError('reconnect', 'The Google Drive connection expired or was removed. Please reconnect Google Drive.', 409);
+      }
       if (!a || !a.refresh_enc || a.status !== 'ok') {
         throw new DriveError('owner_disconnected', 'The uploader\'s Google Drive is disconnected, so this file can\'t be opened right now.', 409);
       }

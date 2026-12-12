@@ -12,6 +12,7 @@ import { seedDemo, demoUserIds } from './seed.js';
 import { mountGoogle } from './google.js';
 import { mountGroupBot } from './groupbot.js';
 import { mountDrive, DriveError } from './drive.js';
+import { driveFileMessage, canOfferReconnect, fileErrorPage } from './drive-messages.js';
 import { mountNotes, SECTIONS, ACATS } from './notes.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -1405,13 +1406,12 @@ app.get('/api/wallpapers/photos', requireUser, async (req, res) => {
 
 // ---------------------------------------------------------------- files
 // Errors for file links: a readable page when opened in the browser, JSON for the app.
-function fileError(req, res, status, message) {
+// `reconnect` adds a "Reconnect Google Drive" action; only pass it for the file's own owner.
+function fileError(req, res, status, message, { code, reconnect = false } = {}) {
   if (status >= 500 || status === 409) message = `${message} (ref ${req.ref})`;
   if ((req.get('accept') || '').includes('text/html')) {
-    res.status(status).type('html').send(`<!DOCTYPE html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>File unavailable</title>
-<body style="font-family:system-ui,sans-serif;background:#0d1117;color:#e6edf3;display:grid;place-items:center;min-height:90vh;margin:0;padding:20px">
-<div style="max-width:440px;text-align:center"><div style="font-size:42px">📄</div><h2>File unavailable</h2><p>${String(message).replace(/[<>&]/g, '')}</p><p><a style="color:#58a6ff" href="/">Back to Chat-Dock</a></p></div>`);
-  } else res.status(status).json({ error: message });
+    res.status(status).type('html').send(fileErrorPage(message, { reconnect }));
+  } else res.status(status).json({ error: message, ...(code ? { code } : {}), ...(reconnect ? { reconnect: true } : {}) });
 }
 async function sendFile(req, res) {
   if (!req.user) fail(401, 'Please log in.');
@@ -1437,7 +1437,13 @@ async function sendFile(req, res) {
     try { await drive.streamDownload(f, res, { inline, cacheControl }); } catch (e) {
       if (!(e instanceof DriveError)) throw e;
       console.warn(`[${req.ref}] drive download ${e.code} (file ${f.id})`);
-      if (!res.headersSent) fileError(req, res, e.status, e.message);
+      // Same error, worded for the viewer: the owner is asked to reconnect (with a button), anyone else is told
+      // the uploader has to. Permission was already checked above; this only changes the wording.
+      const isOwner = f.owner_id === req.user.id;
+      if (!res.headersSent) {
+        fileError(req, res, e.status, driveFileMessage(e.code, { isOwner, fallback: e.message }),
+          { code: e.code, reconnect: canOfferReconnect(e.code, { isOwner }) });
+      }
     }
     return;
   }
