@@ -1,7 +1,7 @@
 // Google Drive connection, subjects, sharing and authorities (client side). All rules are enforced by the server.
 import { api } from './api.js';
 import { state } from './store.js';
-import { $, $$, esc, avatar, toast, errToast, openModal, confirmBox, fmtSize, timeAgo, icon } from './ui.js';
+import { $, $$, esc, avatar, toast, errToast, openModal, confirmBox, ask, fmtSize, timeAgo, icon } from './ui.js';
 
 export const ACAT_LABEL = { notes: 'Notes', practical: 'Practical', assignment: 'Assignment' };
 export const SECTION_LABEL = { general: 'General Notes', academic: 'Academic Materials', personal: 'My Notes' };
@@ -53,7 +53,7 @@ export function connectDrive({ reason = '' } = {}) {
       }
       const st = await driveStatus().catch(() => ({}));
       if (st.connected) { toast('Google Drive connected ✓'); resolve(true); m.close(); return; }
-      const msg = { denied: 'You did not allow access, so nothing was connected.', noscope: 'The Google Drive box was not ticked on Google\'s screen. Please try again and allow Drive access.', expired: 'That took too long. Please try again.' }[r]
+      const msg = { denied: 'You did not allow access, so nothing was connected.', noscope: 'The Google Drive box was not ticked on Google\'s screen. Please try again and allow Drive access.', expired: 'That took too long. Please try again.', taken: 'That Google account is already connected to another Chat-Dock member. Please use your own Google account.' }[r]
         || 'Google Drive was not connected. You can try again.';
       toast(msg, 'error', 6000);
       btn.disabled = false; btn.innerHTML = `${icon('open', 18)} Try again`;
@@ -82,7 +82,9 @@ export async function bindDriveSettings(root) {
       <div class="set-row static">${icon('data')}<span>${st.connected ? '☁️ ' : ''}${statusText}${st.email ? ` · ${esc(st.email)}` : ''}
         <small>${st.connected ? `Your note files go to <b>Chat-Dock</b> folder in your Drive. ${st.files.n} file${st.files.n === 1 ? '' : 's'} · ${fmtSize(st.files.bytes)}${st.lastOkAt ? ` · last used ${timeAgo(st.lastOkAt)}` : ''}` : 'You will be asked to connect the first time you upload notes.'}</small>
         ${st.problem ? `<small class="drive-warn">Last problem: ${esc(st.problem)}</small>` : ''}
+        ${st.unattached ? `<small class="drive-warn">${st.unattached} upload${st.unattached === 1 ? ' is' : 's are'} in your Drive but not attached to a note.</small>` : ''}
         ${st.otherAccountFiles ? `<small class="drive-warn">${st.otherAccountFiles} earlier file${st.otherAccountFiles === 1 ? ' is' : 's are'} in a different Google account. Connect that account again to open them.</small>` : ''}</span></div>
+      ${st.unattached ? `<button class="set-row" data-d="unattached">${icon('attach')}<span>Recover unfinished uploads <small>Turn them into a private note, or forget them (the files stay in your Drive).</small></span><em>${st.unattached}</em></button>` : ''}
       ${st.connected ? '' : `<button class="set-row" data-d="connect">${icon('open')}<span>${st.status === 'none' ? 'Connect Google Drive' : 'Reconnect Google Drive'}</span></button>`}
       ${st.connected && st.localNoteFiles ? `<button class="set-row" data-d="migrate">${icon('download')}<span>Move my notes files to my Drive <small>${st.localNoteFiles} file${st.localNoteFiles === 1 ? ' is' : 's are'} still stored on the Chat-Dock server.</small></span></button>` : ''}
       ${st.connected ? `<button class="set-row danger-row" data-d="disconnect">${icon('logout')}<span>Disconnect Google Drive <small>Nothing is deleted from your Drive.</small></span></button>` : ''}`;
@@ -91,8 +93,9 @@ export async function bindDriveSettings(root) {
     const a = e.target.closest('[data-d]')?.dataset.d;
     if (!a) return;
     if (a === 'connect') { if (await connectDrive()) draw(); }
+    if (a === 'unattached') recoverUploads(draw);
     if (a === 'disconnect') {
-      if (!(await confirmBox('Disconnect Google Drive? Your files stay in your Google Drive, but Chat-Dock (and the members you shared them with) can no longer open them until you connect the same Google account again.', { okText: 'Disconnect', danger: true }))) return;
+      if (!(await ask('Disconnect Google Drive?', { note: 'Your files stay in your Drive.' }))) return;
       try { await api('/api/drive/disconnect', { method: 'POST' }); toast('Google Drive disconnected'); draw(); } catch (err) { errToast(err); }
     }
     if (a === 'migrate') {
@@ -241,7 +244,16 @@ export async function showDriveHealth() {
     const h = await api('/api/notes/health');
     const acc = Object.entries(h.accounts).map(([k, n]) => `<span class="chip">${esc(k)}: ${n}</span>`).join('') || '<span class="muted">No member has connected Drive yet.</span>';
     const files = Object.entries(h.files).map(([k, n]) => `<span class="chip">${esc(k.replace(':', ' · '))}: ${n}</span>`).join('');
-    m.body.innerHTML = `<h4>Drive connections</h4><div class="chips">${acc}</div>
+    const opsRow = (kind) => {
+      const o = h.ops?.[kind] || {};
+      const ok = o.ok || 0;
+      const bad = Object.entries(o).filter(([k]) => k !== 'ok' && k !== 'cancelled');
+      return `<div class="chips"><span class="chip">✅ ok: ${ok}</span>${bad.map(([k, n]) => `<span class="chip">⚠️ ${esc(k)}: ${n}</span>`).join('') || '<span class="chip">no failures</span>'}</div>`;
+    };
+    m.body.innerHTML = `<h4>Uploads (last 7 days)</h4>${opsRow('upload')}
+      <h4>Downloads (last 7 days)</h4>${opsRow('download')}
+      <p class="muted small">Last successful Drive operation: ${h.lastOk ? new Date(h.lastOk).toLocaleString() : 'none yet'} · members with a connection problem: ${h.problems || 0} · unattached uploads: ${h.unattached || 0}. No file names or contents are shown here.</p>
+      <h4>Drive connections</h4><div class="chips">${acc}</div>
       <h4>Note files (storage · status)</h4><div class="chips">${files || '<span class="muted">No files.</span>'}</div>
       <h4>Recent security events</h4>
       <div class="sec-log">${h.events.map((e) => `<div><code>${new Date(e.at).toLocaleString()}</code> <b>${esc(e.event)}</b> ${e.user ? `@${esc(e.user)}` : ''} <span class="muted">${esc(e.detail)}</span></div>`).join('') || '<p class="muted">Nothing yet.</p>'}</div>`;
@@ -249,3 +261,31 @@ export async function showDriveHealth() {
 }
 
 export const myPerms = () => state.me?.notesPerms || {};
+
+// ---------------------------------------------------------------- unfinished (unattached) uploads
+export async function recoverUploads(onDone) {
+  const m = openModal({ title: 'Recover unfinished uploads', onClose: () => onDone?.() });
+  const draw = async () => {
+    let files;
+    try { files = (await api('/api/drive/unattached')).files; } catch (e) { m.body.innerHTML = `<p>${esc(e.message)}</p>`; return; }
+    if (!files.length) { m.body.innerHTML = '<p class="muted">Nothing to recover. 🎉</p>'; return; }
+    m.body.innerHTML = `<p class="muted small">These files reached your Google Drive, but the note they belonged to was not saved. Turn them into a private note (you can move or share it later), or forget them: forgetting removes them from Chat-Dock only, the files stay in your Drive.</p>
+      <div class="user-list">${files.map((f) => `<label class="user-row"><input type="checkbox" data-fid="${f.id}" ${f.status === 'ready' ? 'checked' : 'disabled'}>
+        <span><b>${esc(f.name)}</b><small>${fmtSize(f.size)} · ${timeAgo(f.createdAt)}${f.status === 'uploading' ? ' · still uploading…' : ''}</small></span>
+        ${f.status === 'ready' ? `<button type="button" class="btn sm ghost" data-forget="${f.id}">Forget</button>` : ''}</label>`).join('')}</div>
+      <div class="row-end"><button class="btn primary" data-recover>Make a private note</button></div>`;
+    $('[data-recover]', m.el).onclick = async () => {
+      const ids = $$('input[data-fid]:checked', m.el).map((x) => Number(x.dataset.fid));
+      if (!ids.length) { toast('Tick at least one file', 'error'); return; }
+      try { await api('/api/drive/unattached/recover', { method: 'POST', body: { ids } }); toast('Saved as a private note in My Notes'); draw(); } catch (err) { errToast(err); }
+    };
+  };
+  m.body.addEventListener('click', async (e) => {
+    const b = e.target.closest('[data-forget]');
+    if (!b) return;
+    e.preventDefault();
+    if (!(await ask('Forget this upload?', { note: 'It stays in your Google Drive.' }))) return;
+    try { await api(`/api/drive/unattached/${b.dataset.forget}`, { method: 'DELETE' }); draw(); } catch (err) { errToast(err); }
+  });
+  draw();
+}

@@ -1,17 +1,18 @@
 // Chat-Dock service worker: offline app shell + on-device cache for big 4K-8K wallpapers.
-const VERSION = 'nn-v8';
+const VERSION = 'nn-v13';
 const SHELL = `${VERSION}-shell`;
 const WALLS = 'nn-wallpapers';
 const MAX_WALLS = 40;
 const SHELL_FILES = [
-  '/', '/index.html', '/css/app.css', '/manifest.webmanifest', '/icons/icon.svg', '/icons/icon-192.png',
+  '/', '/index.html', '/css/app.css', '/icons/cd-logo-256.png', '/icons/cd-favicon-64.png', '/icons/cd-192.png',
   '/js/app.js', '/js/api.js', '/js/ui.js', '/js/store.js', '/js/auth.js', '/js/posts.js', '/js/chat.js',
   '/js/reactions.js', '/js/search.js', '/js/settings.js', '/js/wallpaper.js', '/js/secret.js', '/js/stats.js', '/js/palette.js', '/js/bots.js', '/js/drive.js', '/js/fit.js',
 ];
 const WALL_HOSTS = /(^|\.)wallhaven\.cc$|(^|\.)picsum\.photos$|^i\.pinimg\.com$/;
 
 self.addEventListener('install', (e) => {
-  e.waitUntil(caches.open(SHELL).then((c) => c.addAll(SHELL_FILES)).then(() => self.skipWaiting()));
+  // cache: 'reload' skips the browser's HTTP cache, so a new version never stores old copies of its files.
+  e.waitUntil(caches.open(SHELL).then((c) => c.addAll(SHELL_FILES.map((u) => new Request(u, { cache: 'reload' })))).then(() => self.skipWaiting()));
 });
 
 self.addEventListener('activate', (e) => {
@@ -51,10 +52,15 @@ self.addEventListener('fetch', (e) => {
     return;
   }
 
-  // Static files: serve from cache, refresh in the background.
+  // App name / icons: always ask the network first (so installed apps see new branding), cache only as offline fallback.
+  if (url.pathname === '/manifest.webmanifest' || url.pathname === '/favicon.ico' || url.pathname.startsWith('/icons/')) {
+    e.respondWith(fetch(req, { cache: 'no-cache' }).catch(() => caches.match(req)));
+    return;
+  }
+  // Static files: serve from cache, refresh in the background (revalidated with the server, not the HTTP cache).
   e.respondWith(caches.open(SHELL).then(async (c) => {
     const hit = await c.match(req);
-    const net = fetch(req).then((res) => { if (res.ok) c.put(req, res.clone()); return res; }).catch(() => hit);
+    const net = fetch(req, { cache: 'no-cache' }).then((res) => { if (res.ok) c.put(req, res.clone()); return res; }).catch(() => hit);
     return hit || net;
   }));
 });

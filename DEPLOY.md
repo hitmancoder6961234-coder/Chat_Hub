@@ -180,26 +180,85 @@ Never commit the client secret. If it leaks, reset it in the Google console.
 
 ## 3E. Google Drive storage for notes (optional)
 
-When this is on, every member's note files (My Notes, General Notes, Academic Materials) are saved in **their own Google Drive**, in a `Chat-Dock` folder, instead of on the server. Chat attachments, avatars and wallpapers always stay on the server. Until it is turned on, notes use server storage, and members can move those files to their Drive later (**Settings → Google Drive storage → Move my notes files to my Drive**).
+When this is on, every member's note files (My Notes, General Notes, Academic Materials) are saved in **their own Google Drive** instead of on the server. The folders are:
 
-It uses the same OAuth client as 3D.
+```
+Chat-Dock/
+  Personal Notes/          (My Notes)
+  Shared Files/            (General Notes)
+  Academic Materials/
+    <Subject>/
+      Notes/  Practicals/  Assignments/
+```
 
-1. In the Google Cloud project: **APIs & Services → Library → Google Drive API → Enable**.
-2. **OAuth consent screen → Data access (Scopes) → Add or remove scopes**: add `.../auth/drive.file` (plus `openid` and `email`). `drive.file` is a *non-sensitive* scope: Chat-Dock can only see files it created itself, never the rest of a member's Drive.
-3. **Credentials → your OAuth client → Authorized redirect URIs**: add `https://chat-hub.opscloud.eu.cc/auth/drive/callback` (keep the `/auth/google/callback` one).
-4. **Branding**: set the app home page `https://chat-hub.opscloud.eu.cc/` and privacy policy `https://chat-hub.opscloud.eu.cc/privacy.html` (the page ships with the app).
-5. **Audience → Publish app** (status *In production*). While the app is in *Testing*, Google allows at most **100 listed test users**, and their access **expires after 7 days** (then members must reconnect). Apps that use only non-sensitive scopes like `drive.file` need only Google's basic (brand) verification, and members do not see the "unverified app" warning.
-6. On the server only, in `~/chat-hub/docker-compose.yml`, set `TOKEN_ENC_KEY` to a long random value, for example from `openssl rand -base64 48`. Then run `docker compose up -d`.
-   - The key encrypts the members' Google tokens. **Keep it with your backups.** If it is lost or changed, every member has to reconnect Google Drive (their files are not lost).
-   - Never commit it.
-7. Check: Settings → **Google Drive storage** shows *Not connected* with a **Connect Google Drive** button. The first note upload asks for permission in a pop-up, then continues by itself.
+- **Always on the server:** chat attachments, avatars and wallpapers.
+- **Before Drive is turned on:** notes use server storage. Members can later move those files to their own Drive (**Settings → Google Drive storage → Move my notes files to my Drive**). Nothing moves automatically.
+- **Once Drive is on:** a member must connect Google Drive before uploading notes. Files are never silently stored on the server instead.
+- **One Google account per member:** each Google account can be connected to only one Chat-Dock member at a time, matched by Google's account ID.
 
-Limits to know:
+### Google Cloud configuration (same project and OAuth client as 3D)
 
-- Downloads are streamed through the server with the uploader's permission, so members don't need Google to open shared files. This uses server bandwidth, but not disk.
-- If an uploader disconnects Drive, deletes a file in Drive, or Google removes access, that file shows a clear "unavailable" message until they reconnect or upload it again.
-- Google API quotas are far above what 100–200 members use. A member's own Drive space (15 GB free) is their limit; a full Drive gives a clear message.
-- Owners and admins can see connection health and security events in **Settings → Google Drive health & security log**.
+1. **APIs & Services → Library → Google Drive API → Enable.**
+2. **OAuth consent screen → Branding**:
+   - App name `Chat-Dock` and a user-support email.
+   - App logo: optional. Use a square PNG of 120×120 px, under 1 MB.
+   - **Application home page:** a public page that describes Chat-Dock and links to the privacy policy. Google does **not** accept a page that is only a login screen, and Chat-Dock's `/` currently shows only the login screen to visitors. See "Verification" below.
+   - **Privacy policy:** `https://chat-hub.opscloud.eu.cc/privacy.html` (included with the app).
+   - **Authorized domains:** the site's domain. Add it **before** adding redirect URIs.
+   - Developer contact email.
+3. **OAuth consent screen → Data access → Add or remove scopes:** `openid`, `.../auth/userinfo.email` and `.../auth/drive.file`. Nothing broader is needed. `drive.file` is a *non-sensitive* scope: Chat-Dock can see only files and folders it created.
+4. **Credentials → your OAuth client (type Web application) → Authorized redirect URIs:**
+   - `https://chat-hub.opscloud.eu.cc/auth/drive/callback`
+   - `https://chat-hub.opscloud.eu.cc/auth/google/callback` (sign-in)
+   - For the local test in `docs/DRIVE_REAL_ACCOUNT_TEST.md`, also the two `http://localhost:3000/...` versions.
+   - Authorized JavaScript origins are **not** needed: everything runs on the server.
+5. **Audience:**
+   - User type: **External**.
+   - While the publishing status is **Testing**, only listed test users (at most 100) can connect, and each person's access **expires 7 days** after they consent.
+   - For 100–200 members, set the status to **In production** (**Publish app**).
+
+### Verification: what Google requires (checked December 2026)
+
+- **Full app verification:** for apps that use only non-sensitive scopes like `drive.file`, Google says *"it is not mandatory for your app to complete the app verification process"*. There is no user cap for non-sensitive scopes, and members don't see the "unverified app" warning.
+- **Brand verification:** to show **your app name and logo** on Google's sign-in screen, an external app in production needs Google's lighter **brand verification**. Without it, *"only your application domain will be visible to users"*, so members see `chat-hub.opscloud.eu.cc` instead of "Chat-Dock". Sign-in still works.
+- **What brand verification needs:**
+  - a home page on a domain verified in Google Search Console, which must describe the app and must not be only a login page;
+  - a privacy policy on the same domain, linked from the home page and the consent screen;
+  - authorized domains set up;
+  - an app name that can't be confused with Google's or other brands.
+- **Your domain:** `opscloud.eu.cc` has to be verified in Google Search Console by whoever controls its DNS. If that isn't possible, consider a domain you fully control.
+- Publishing does **not** complete these steps for you. Check the consent screen's **Verification Center** after publishing.
+
+### Server configuration (on the server only, never in Git)
+
+In `~/chat-hub/docker-compose.yml` set:
+
+| Variable | Value |
+|---|---|
+| `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | from the OAuth client |
+| `TOKEN_ENC_KEY` | a long random value, e.g. `openssl rand -base64 48`. It encrypts the members' Google tokens. **Keep a copy with your backups.** If it is lost or changed, every member must reconnect Drive (their files are not lost). |
+| `PUBLIC_URL` | `https://chat-hub.opscloud.eu.cc` (already set) |
+| `DRIVE_TIMEOUT_MS` | optional, default `20000`: the base time limit for Google calls |
+
+Then run `docker compose up -d chat-hub`. The first upload asks for permission in a pop-up, then continues by itself.
+
+### How it behaves
+
+- **Downloads:** the server streams each file with the uploader's permission, so other members don't need Google. This uses server bandwidth but no disk.
+- **Permission checks:** every download is checked against Chat-Dock's rules (private notes, sharing, Academic authorities).
+- **Caching:** My Notes files are never cached (`no-store`), so revoking someone's access blocks every later download. A copy someone already saved on their own device can't be erased remotely.
+- **Each upload is checked:** Drive must report the file in the right folder, with the right size, owned by the uploader. If not, the upload is refused, and an empty (0-byte) file is refused before anything is sent.
+- **Unfinished uploads are never lost:** if a file reaches Drive but the note can't be saved, pressing **Publish** again uses the same file (no duplicate). Otherwise the uploader recovers it in **Settings → Google Drive storage → Recover unfinished uploads**.
+- **Deleted folders:** if a member deletes or trashes a Chat-Dock folder in Drive, the next upload recreates it, once.
+- **Subjects:**
+  - Renaming a subject renames its Drive folder.
+  - Archiving or restoring a subject changes nothing in Drive.
+  - Deleting a subject moves its materials to General Notes and deletes no Drive files.
+- **Time limits:** Google calls give up after about 30 seconds, upload transfers after at least 2 minutes (longer for big files), and a download is cut off after 60 seconds without data. Nothing can hang forever.
+- **Disconnecting** removes the stored token and never deletes Drive files. The member's shared files show "unavailable" until they reconnect **the same** Google account. Files are never moved to another account.
+- **Errors** show a reference code, e.g. `(ref 1A2B3C4D)`. The same code is in `docker logs chat-hub`. Logs never contain tokens, the client secret, authorization codes, file names of private notes, or file contents.
+- **Owner's health page:** **Settings → Google Drive health & security log** shows 7-day upload and download counts by result, the last successful operation, members with a connection problem, and security events. It shows no file names or contents.
+- **Quotas:** Google's API quotas are far above what 100–200 members use. A member's own Drive space (15 GB free) is their limit, and a full Drive gives a clear message.
 
 ## 4. First run
 

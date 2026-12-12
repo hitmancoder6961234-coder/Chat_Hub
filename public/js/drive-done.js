@@ -9,6 +9,7 @@
     expired: ['⌛', 'That link expired. Please try again'],
     off: ['⚙️', 'Google Drive storage is not set up on this server yet'],
     failed: ['⚠️', 'Google Drive could not be connected. Please try again'],
+    taken: ['🔒', 'That Google account is already connected to another Chat-Dock member. Use your own Google account'],
   }[r] || ['⚠️', 'Google Drive could not be connected'];
   document.getElementById('ico').textContent = text[0];
   document.getElementById('msg').textContent = text[1];

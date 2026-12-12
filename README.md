@@ -18,6 +18,41 @@ A website and installable app for a college crew to share **notes, blogs and cam
 | **Nexus Stats** | Community dashboard: members online, posts, activity over 14 days, storage by file type, top tags and contributors, plus live system diagnostics. |
 | **Settings** | Profile, username, theme, accent colour, text size, wallpapers per section, privacy, password, devices, notifications, install app, and member roles (admin). |
 
+### New in 1.8
+
+Google Drive storage is ready for production testing. It is still off until the owner configures Google; see DEPLOY.md, section 3E.
+
+- **Subject folders in Drive:** `Academic Materials/<Subject>/Notes, Practicals, Assignments`. Renaming a subject renames its folder.
+- **One Google account per member**, matched by Google's account ID.
+- **Folders:** a deleted or trashed Chat-Dock folder is recreated once, and simultaneous uploads never create duplicate folders.
+- **Upload checks:** after each upload, the file's folder, size and owner are checked. Empty files are refused.
+- **Nothing can hang:** every call to Google has a time limit, and simultaneous requests share one token refresh.
+- **Unfinished uploads are never lost.** Press Publish again, or use **Settings → Recover unfinished uploads**.
+- **Private notes are never cached**, so revoking access blocks every later download.
+- **Troubleshooting:** error messages show a reference code that matches the server log. The owner's health page shows upload and download counts.
+
+**Phone fixes in 1.8:**
+
+- **Two-row top bar:** row 1 shows the app name (plus the speed chip in Technical view and your profile), row 2 the section title, the buttons and a **search button**. Tapping search opens the section's search box; tapping again closes it.
+- **Nothing wider than the screen:** checked at 320, 360, 384, 412 and 480 px and in landscape, with Technical view on and with larger text. Every screen and the main pop-ups were tested.
+- **Pop-up forms:** Cancel and Publish stay visible at the bottom while the form scrolls. The round **+** button never covers them.
+- **Login:** "Continue with Google" is on the first screen. The sign-up and login cards fit even the smallest phones.
+- **Chat:** only one date label is shown at a time; the next day's label replaces it. A quoted or pinned message gets a Telegram-style highlight across the whole row for about 3.5 seconds, even with "reduce motion" turned on.
+- **No pinch or double-tap zoom.**
+- **Settings:** removing or deleting something asks a short question with **No / Yes**.
+
+### New in 1.7.2
+
+- **New Chat-Dock logo** (the "CD" chat mark) for the app, the browser tab, `favicon.ico`, the iPhone home-screen icon and the installed-app icons, including the Android "maskable" ones.
+- **Branding updates reach installed apps:**
+  - The icon files have new names, so no cache can keep showing old ones.
+  - App code, the manifest and the page are always checked for updates, which also applies through Cloudflare.
+  - The offline cache bypasses the browser's stored copies when it updates.
+- **Jump to quoted and pinned messages:**
+  - Tapping a quote or the pinned bar scrolls to the original message and highlights it for about 2.6 seconds.
+  - If the message isn't loaded yet, the older history is loaded first, without gaps.
+  - Quotes of deleted messages say "This message was deleted".
+
 ### New in 1.7
 
 - The app is renamed **Chat-Dock**, with a new logo. Installed apps pick up the new name and icon after their next update. Nothing else changed: accounts, logins and data stay as they are.

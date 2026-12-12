@@ -16,7 +16,13 @@ const googleOn = async () => {
   return gOptions;
 };
 // A real link: the whole page goes to Google and comes back (no Google script runs in this site).
-const googleBtn = () => `<a class="btn google block" href="/auth/google">${G_LOGO}<span>Continue with Google</span></a>`;
+const googleBtn = (on = true) => (on
+  ? `<a class="btn google block" href="/auth/google">${G_LOGO}<span>Continue with Google</span></a>`
+  : `<button type="button" class="btn google block" data-google-off>${G_LOGO}<span>Continue with Google</span></button>`);
+// Until the owner adds the Google keys on the server, the button is shown but explains itself.
+document.addEventListener('click', (e) => {
+  if (e.target.closest('[data-google-off]')) toast('Google sign-in isn\'t set up yet. Use a username for now.', 'error', 4000);
+});
 
 export function renderAuth(root, onDone) {
   root.innerHTML = '';
@@ -42,10 +48,11 @@ export function renderAuth(root, onDone) {
         <span>💬 Group chat + private & encrypted chats</span><span>📡 Study, jobs & tech news</span>
         <span>🖼️ 4K–8K anime wallpapers</span><span>📲 Install as an app</span>
       </div>
+      <div class="g-slot">${googleBtn(true)}</div>
+      <div class="or"><span>or</span></div>
       <button class="btn primary block" data-go="signup">Create developer account</button>
-      <div class="g-slot"></div>
       <button class="btn ghost block" data-go="login">I already have an account</button>`;
-    googleOn().then((on) => { const s = $('.g-slot', body); if (on && s) s.innerHTML = `<div class="or"><span>or</span></div>${googleBtn()}`; });
+    googleOn().then((on) => { const s = $('.g-slot', body); if (s) s.innerHTML = googleBtn(on); });
     body.onclick = (e) => { const g = e.target.closest('[data-go]')?.dataset.go; if (g === 'signup') signup(); if (g === 'login') login(); };
   }
 
@@ -125,7 +132,7 @@ export function renderAuth(root, onDone) {
     const f = $('form', body);
     $('[data-back]', body).onclick = welcome;
     $('[data-forgot]', body).onclick = recover;
-    googleOn().then((on) => { const s = $('.g-slot', body); if (on && s) s.innerHTML = `<div class="or"><span>or</span></div>${googleBtn()}`; });
+    googleOn().then((on) => { const s = $('.g-slot', body); if (s) s.innerHTML = `<div class="or"><span>or</span></div>${googleBtn(on)}`; });
     f.onsubmit = async (e) => {
       e.preventDefault();
       const btn = $('button[type=submit]', f);
