@@ -279,6 +279,19 @@ Everything on the server (database and server-stored files) is in one folder. No
 
 To make it automatic, add the line to `crontab -e`, for example daily at 3 am: `0 3 * * * <command>`.
 
+## 5A. Warning: rolling back from 1.9 to 1.8 (login approval)
+
+From 1.9, the owner must accept each new account (Settings → Login requests). Version 1.8 does not know about approval and does not check it.
+
+**Risk:** if you roll back to a 1.8 image but keep the current data, every account that is **waiting** or **rejected** can log in and see everything a member sees. Waiting accounts may already be logged in, and their sessions work again at once. Rejected accounts can log in with their password. Anyone who signs up while 1.8 is running is let in at once.
+
+**Precautions:**
+
+1. Take a backup right before upgrading to 1.9 (see 5). Fix problems forward when you can, instead of rolling back.
+2. Before rolling back with current data, open Settings → Login requests and check the **Pending**, **Muted** and **Rejected** tabs. If any account there must not get in, don't roll back with this data.
+3. If you must roll back and keep them out, restore the backup taken before the 1.9 upgrade together with the 1.8 image. Everything written after that backup is lost.
+4. When you return to 1.9, accounts created while 1.8 was running are treated as waiting and cannot enter, even if they are already logged in. On start, 1.9 adds them to Login requests → Pending, so the owner can accept or reject them there. Accounts that were rejected or still waiting before the rollback keep their old status. Anything they saw or posted while 1.8 was running stays.
+
 ## 6. Good to know
 
 | Topic | Note |

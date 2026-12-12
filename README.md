@@ -18,6 +18,15 @@ A website and installable app for a college crew to share **notes, blogs and cam
 | **Nexus Stats** | Community dashboard: members online, posts, activity over 14 days, storage by file type, top tags and contributors, plus live system diagnostics. |
 | **Settings** | Profile, username, theme, accent colour, text size, wallpapers per section, privacy, password, devices, notifications, install app, and member roles (admin). |
 
+### New in 1.9 (login approval)
+
+- **The owner approves new accounts.** Someone who signs up (with a username or with Google) sees "Waiting for approval" and can't open anything until the owner accepts them. After that they log in normally.
+- **Settings → Login requests** (owner only): tabs for Pending, Muted, Accepted, Rejected and History, with search. Each request shows the username, when it was made, its status, when and by whom it was decided, and whether it is muted.
+- **Accept** lets the person in for good. **Reject** keeps them out and ends their sessions. **Mute** hides the request from the owner's pop-up; it stays waiting, and the person still can't enter.
+- **Pop-up:** when the owner opens the app and requests are waiting (not muted), it says "You have new login requests." with the number and a button to open them.
+- **Checked on the server:** a waiting or rejected account gets nothing from any page, file, chat, upload or Drive link. Typing a URL directly doesn't help.
+- **Nobody is locked out by the update:** every account that already exists is approved automatically. The owner never needs approval.
+
 ### New in 1.8
 
 Google Drive storage is ready for production testing. It is still off until the owner configures Google; see DEPLOY.md, section 3E.

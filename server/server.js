@@ -13,6 +13,7 @@ import { mountGoogle } from './google.js';
 import { mountGroupBot } from './groupbot.js';
 import { mountDrive, DriveError } from './drive.js';
 import { mountNotes, SECTIONS, ACATS } from './notes.js';
+import { mountApproval } from './approval.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(__dirname, '..');
@@ -345,7 +346,16 @@ app.use((req, res, next) => {
     const s = one('SELECT * FROM sessions WHERE token_hash = ?', sha256(token));
     if (s && s.expires_at > now()) {
       const u = one('SELECT * FROM users WHERE id = ?', s.user_id);
-      if (u) {
+      // Login approval: only approved accounts (and the owner, who can never be locked out) become req.user.
+      // A pending account is kept apart in req.pendingUser and can reach nothing that needs a member.
+      // A rejected account loses the session at once.
+      const entered = u && (u.approval === 'approved' || (u.group_role === 'owner' && !u.bot));
+      if (u && !entered) {
+        if (u.approval === 'pending') { req.pendingUser = u; req.sessionId = s.id; } else {
+          run('DELETE FROM sessions WHERE user_id = ?', u.id);
+          res.clearCookie(COOKIE, { path: '/' });
+        }
+      } else if (u) {
         req.user = u;
         req.sessionId = s.id;
         if (now() - s.last_used > 6 * 3600_000) {
@@ -381,6 +391,16 @@ function deleteMessage(m) {
 const gb = mountGroupBot(app, { db, one, all, run, now, fail, requireUser, hashPassword, deleteMessage });
 // Security events (never tokens or secrets).
 const secLog = (userId, event, detail = '') => run('INSERT INTO security_log (at, user_id, event, detail) VALUES (?,?,?,?)', now(), userId, event, String(detail).slice(0, 300));
+// Login approval (owner accepts / rejects / mutes new accounts). onApproved = the group welcome, sent only then.
+const ap = mountApproval(app, { one, all, run, now, fail, limit, requireUser, onApproved: (u) => gb.onJoin(u) });
+// Finishes a new account: approved at once if it is the very first one, otherwise it waits for the owner.
+function afterNewAccount(id, isFirst, source) {
+  gb.ensureOwner();
+  const status = ap.onNewAccount(id, { first: isFirst, source });
+  const u = one('SELECT * FROM users WHERE id = ?', id);
+  if (status === 'approved') { gb.onJoin(u); return { user: meShape(u) }; }
+  return { user: null, approval: ap.statusOf(u) };
+}
 const nb = mountNotes(app, { one, all, run, now, fail, limit, requireUser, str, publicUser, secLog });
 const drive = mountDrive(app, {
   one, all, run, now, fail, limit, requireUser, readCookie, secLog, uploadDir: UPLOAD_DIR,
@@ -438,10 +458,7 @@ app.post('/api/auth/signup', (req, res) => {
     username, name, crypto.randomBytes(6).toString('hex'), hashPassword(password), sha256(normRecovery(code)),
     isFirst ? 'admin' : 'member', now(), now());
   startSession(req, res, Number(info.lastInsertRowid));
-  const u = one('SELECT * FROM users WHERE id = ?', info.lastInsertRowid);
-  gb.ensureOwner();
-  gb.onJoin(u);
-  res.json({ user: meShape(one('SELECT * FROM users WHERE id = ?', u.id)), recoveryCode: code });
+  res.json({ ...afterNewAccount(Number(info.lastInsertRowid), isFirst, 'signup'), recoveryCode: code });
 });
 
 app.post('/api/auth/login', (req, res) => {
@@ -449,8 +466,10 @@ app.post('/api/auth/login', (req, res) => {
   const { username, password } = req.body || {};
   const u = one('SELECT * FROM users WHERE username = ?', String(username || '').replace(/^@/, ''));
   if (!u || typeof password !== 'string' || !verifyPassword(password, u.pass_hash)) fail(401, 'Wrong username or password.');
+  if (u.bot) fail(401, 'Wrong username or password.');
+  if (!ap.canEnter(u) && u.approval !== 'pending') fail(403, 'Your login request was declined by the owner.');
   startSession(req, res, u.id);
-  res.json({ user: meShape(u) });
+  res.json(ap.canEnter(u) ? { user: meShape(u) } : { user: null, approval: ap.statusOf(u) });
 });
 
 app.post('/api/auth/recover', (req, res) => {
@@ -458,12 +477,13 @@ app.post('/api/auth/recover', (req, res) => {
   const { username, code, newPassword } = req.body || {};
   const u = one('SELECT * FROM users WHERE username = ?', String(username || '').replace(/^@/, ''));
   if (!u || u.recovery_hash !== sha256(normRecovery(code))) fail(401, 'Username or recovery code is wrong.');
+  if (!ap.canEnter(u) && u.approval !== 'pending') fail(403, 'Your login request was declined by the owner.');
   checkPassword(newPassword);
   const next = newRecoveryCode();
   run('UPDATE users SET pass_hash = ?, recovery_hash = ? WHERE id = ?', hashPassword(newPassword), sha256(normRecovery(next)), u.id);
   run('DELETE FROM sessions WHERE user_id = ?', u.id);
   startSession(req, res, u.id);
-  res.json({ user: meShape(u), recoveryCode: next });
+  res.json({ ...(ap.canEnter(u) ? { user: meShape(u) } : { user: null, approval: ap.statusOf(u) }), recoveryCode: next });
 });
 
 app.post('/api/auth/logout', (req, res) => {
@@ -480,6 +500,8 @@ function meShape(u) {
     notesPerms: nb.permsOf(u), notesAdmin: nb.isAdmin(u) };
 }
 app.get('/api/me', (req, res) => {
+  // A pending account sees only its own request status (nothing else of the app).
+  if (!req.user && req.pendingUser) return res.json({ user: null, approval: ap.statusOf(req.pendingUser) });
   if (!req.user) return res.json({ user: null });
   res.json({ user: meShape(req.user) });
 });
@@ -529,7 +551,8 @@ app.delete('/api/me/avatar', requireUser, (req, res) => {
 mountGoogle(app, {
   one, run, fail, limit, requireUser, startSession, readCookie, randomName, usernameProblem, str, hashPassword, meShape,
   secureCookie: (req) => COOKIE_SECURE || req.secure,
-  onJoin: (u) => { gb.ensureOwner(); gb.onJoin(u); },
+  afterNewAccount,
+  canEnter: (u) => ap.canEnter(u),
 });
 
 app.post('/api/me/password', requireUser, (req, res) => {
@@ -586,13 +609,13 @@ app.get('/api/users', requireUser, (req, res) => {
   const raw = String(req.query.q || '').trim().replace(/^@/, '').slice(0, 40);
   const q = `%${raw}%`;
   // Exact username first, then usernames that start with it, then everything else.
-  const rows = all(`SELECT * FROM users WHERE (username LIKE ? OR display_name LIKE ?)
+  const rows = all(`SELECT * FROM users WHERE (username LIKE ? OR display_name LIKE ?) AND approval = 'approved'
                      ORDER BY (username = ?) DESC, (username LIKE ?) DESC, last_seen DESC LIMIT 30`, q, q, raw, `${raw}%`);
   res.json({ users: rows.map((u) => publicUser(u, req.user)) });
 });
 app.get('/api/users/:username', requireUser, (req, res) => {
   const u = one('SELECT * FROM users WHERE username = ?', req.params.username);
-  if (!u) fail(404, 'User not found.');
+  if (!u || (u.approval !== 'approved' && req.user.role !== 'admin' && !ap.isOwner(req.user))) fail(404, 'User not found.');
   const counts = one(`SELECT SUM(kind='blog') AS blogs, SUM(kind='note' AND (section != 'personal' OR user_id = ?)) AS notes, SUM(kind='news') AS news FROM posts WHERE user_id = ?`, req.user.id, u.id);
   res.json({ user: { ...publicUser(u, req.user), acceptsDm: u.dm_privacy === 'everyone' || u.id === req.user.id }, counts });
 });
@@ -966,7 +989,7 @@ app.get('/api/chats', requireUser, (req, res) => {
     return other ? { id: `dm-${other.id}`, peer: publicUser(other, req.user), last: preview(lastOf(key)), unread: unread(key) } : null;
   }).filter(Boolean);
   res.json({
-    group: { id: 'group', last: preview(lastOf('group')), unread: unread('group'), members: one('SELECT COUNT(*) AS n FROM users WHERE bot = 0').n },
+    group: { id: 'group', last: preview(lastOf('group')), unread: unread('group'), members: one("SELECT COUNT(*) AS n FROM users WHERE bot = 0 AND approval = 'approved'").n },
     saved: { id: 'saved', last: preview(lastOf(`saved:${uid}`)) },
     dms,
   });
@@ -1144,6 +1167,7 @@ app.get('/api/ping', requireUser, (req, res) => {
     },
     latest: { blog: latest('blog'), note: latest('note'), news: latest('news') },
     secret: secret.pingFor(uid),
+    loginRequests: ap.isOwner(req.user) ? ap.counts().pending : 0,
     newest: newest ? { id: newest.id, chat: newest.chat_key === 'group' ? 'group' : 'dm', body: newest.body.slice(0, 120), author: newest.display_name } : null,
   });
 });
@@ -1192,7 +1216,7 @@ app.get('/api/search', requireUser, (req, res) => {
       .map((f) => ({ ...fileShape(f), postId: f.post_id, postTitle: f.post_title, postKind: f.post_kind }));
   }
   const users = (!scope || scope === 'people') && !author && !ops.type && text
-    ? all(`SELECT * FROM users WHERE username LIKE ? OR display_name LIKE ?
+    ? all(`SELECT * FROM users WHERE (username LIKE ? OR display_name LIKE ?) AND approval = 'approved'
             ORDER BY (username = ?) DESC, (username LIKE ?) DESC LIMIT 20`, q, q, text.replace(/^@/, ''), `${text.replace(/^@/, '')}%`).map((u) => publicUser(u, req.user))
     : [];
   let msgs = [];

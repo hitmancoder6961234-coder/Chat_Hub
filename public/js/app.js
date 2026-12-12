@@ -12,6 +12,7 @@ import { localUnread } from './secret.js';
 import { renderGroup, renderPrivate } from './chat.js';
 import { renderSearch } from './search.js';
 import { renderSettings, installApp } from './settings.js';
+import { renderRequests, renderWaiting, checkLoginRequests } from './requests.js';
 import { applyWallpaper, openWallpaperPicker, getSection } from './wallpaper.js';
 
 const root = document.getElementById('root');
@@ -161,6 +162,7 @@ function route() {
     case 'bots': renderBots(view); title = 'Telegram Bots'; break;
     case 'stats': cleanup = renderStats(view); title = 'Dock Stats'; break;
     case 'settings': cleanup = renderSettings(view); title = 'Settings'; break;
+    case 'requests': renderRequests(view, parts[1] || 'pending'); nav = 'settings'; title = 'Login Requests'; break;
     case 'post': renderPost(view, Number(parts[1])); nav = ''; title = 'Post'; break;
     case 'u': renderProfile(view, parts[1]); nav = ''; title = `@${parts[1]}`; break;
     default:
@@ -236,6 +238,8 @@ function badges() {
     b.classList.toggle('dot', !val && !!dot);
   });
   set('group', p.unread.group);
+  set('settings', p.loginRequests || 0); // owner: login requests waiting
+  $$('.lr-badge').forEach((b) => { b.textContent = p.loginRequests ? String(p.loginRequests) : ''; b.hidden = !p.loginRequests; });
   set('private', p.unread.dms + (p.secret?.invites || 0) + localUnread());
   for (const [nav, kind] of Object.entries(BADGE_KIND)) set(nav, 0, p.latest[kind] > local.get(`seen:${kind}`, 0));
   const total = p.unread.group + p.unread.dms;
@@ -350,18 +354,24 @@ function start() {
   route();
   ping();
   if (!navigator.onLine) offline();
+  checkLoginRequests(); // owner: "You have new login requests." (only if some are waiting and not muted)
 }
+window.addEventListener('nn:requests', () => ping());
 
 (async function boot() {
   applyTheme();
   try {
-    const { user } = await api('/api/me');
+    const { user, approval } = await api('/api/me');
     if (user) { setMe(user); start(); return; }
+    if (approval) { renderWaiting(root, approval); return; } // signed up, owner has not accepted yet
   } catch (e) {
     root.innerHTML = `<div class="boot"><div class="boot-logo"></div><p>${esc(e.message)}</p><button class="btn primary">Retry</button></div>`;
     $('.boot button', root).onclick = () => location.reload();
     return;
   }
   applyWallpaper('default');
-  renderAuth(root, (user) => { setMe(user); start(); toast(`Welcome, ${user.displayName}! 🚀`); });
+  renderAuth(root, (user, approval) => {
+    if (!user) { renderWaiting(root, approval); return; }
+    setMe(user); start(); toast(`Welcome, ${user.displayName}! 🚀`);
+  });
 })();

@@ -230,5 +230,69 @@ export function openDb(dataDir) {
   } catch (e) {
     console.warn('Could not add the one-Google-account-per-member index (duplicate connections exist):', e.message);
   }
+
+  // ---- 1.9: login approval. A new account waits until the owner accepts it.
+  // users.approval: pending | approved | rejected. The column defaults to 'pending' (fail closed: an account made
+  // by any code path is locked until approved); every account that already exists is approved in the same step,
+  // once, so nobody who could log in before is locked out.
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS login_requests (
+      id          INTEGER PRIMARY KEY AUTOINCREMENT,
+      user_id     INTEGER NOT NULL UNIQUE REFERENCES users(id) ON DELETE CASCADE,
+      status      TEXT NOT NULL DEFAULT 'pending',      -- pending | approved | rejected
+      muted       INTEGER NOT NULL DEFAULT 0,           -- 1 = owner silenced the notification (still pending)
+      source      TEXT NOT NULL DEFAULT 'signup',       -- signup | google | existing
+      created_at  INTEGER NOT NULL,
+      decided_at  INTEGER,
+      decided_by  INTEGER REFERENCES users(id) ON DELETE SET NULL,
+      muted_at    INTEGER
+    );
+    CREATE INDEX IF NOT EXISTS login_requests_status ON login_requests(status, muted, created_at);
+    -- Every action on a request (history). Never deleted by the app.
+    CREATE TABLE IF NOT EXISTS login_request_log (
+      id          INTEGER PRIMARY KEY AUTOINCREMENT,
+      request_id  INTEGER NOT NULL,
+      user_id     INTEGER,                              -- the account the request is for
+      username    TEXT NOT NULL DEFAULT '',             -- kept even if the account is removed later
+      action      TEXT NOT NULL,                        -- requested | accepted | rejected | muted | unmuted | existing
+      by_id       INTEGER,
+      by_name     TEXT NOT NULL DEFAULT '',
+      at          INTEGER NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS login_request_log_at ON login_request_log(at);
+  `);
+  const ucols19 = new Set(db.prepare('PRAGMA table_info(users)').all().map((c) => c.name));
+  if (!ucols19.has('approval')) {
+    db.exec('BEGIN IMMEDIATE');
+    try {
+      db.exec("ALTER TABLE users ADD COLUMN approval TEXT NOT NULL DEFAULT 'pending'");
+      const t = Date.now();
+      db.exec("UPDATE users SET approval = 'approved'");
+      // Existing people appear under "Accepted" as existing members (the bot is left out).
+      db.prepare(`INSERT OR IGNORE INTO login_requests (user_id, status, source, created_at, decided_at)
+                  SELECT id, 'approved', 'existing', created_at, ? FROM users WHERE bot = 0`).run(t);
+      db.prepare(`INSERT INTO login_request_log (request_id, user_id, username, action, at)
+                  SELECT r.id, u.id, u.username, 'existing', ? FROM login_requests r JOIN users u ON u.id = r.user_id`).run(t);
+      db.exec('COMMIT');
+    } catch (e) { db.exec('ROLLBACK'); throw e; }
+  }
+  // Accounts created while an older version without approval ran (for example after a rollback to 1.8) get the
+  // column default 'pending' but no request, so the owner could not see them. Give each one a waiting request and
+  // a "requested" history line. Only waiting accounts without any request are touched, so this is safe on every
+  // start: existing requests, decisions and mute states are never changed.
+  db.exec('BEGIN IMMEDIATE');
+  try {
+    const orphans = db.prepare(`SELECT id, username, created_at, google_sub, has_password FROM users
+                                WHERE approval = 'pending' AND bot = 0 AND COALESCE(group_role, '') != 'owner'
+                                  AND id NOT IN (SELECT user_id FROM login_requests)`).all();
+    const addReq = db.prepare("INSERT OR IGNORE INTO login_requests (user_id, status, source, created_at) VALUES (?, 'pending', ?, ?)");
+    const addLog = db.prepare("INSERT INTO login_request_log (request_id, user_id, username, action, at) VALUES (?, ?, ?, 'requested', ?)");
+    for (const u of orphans) {
+      const info = addReq.run(u.id, u.google_sub && u.has_password === 0 ? 'google' : 'signup', u.created_at);
+      if (info.changes) addLog.run(Number(info.lastInsertRowid), u.id, u.username, u.created_at);
+    }
+    db.exec('COMMIT');
+    if (orphans.length) console.log(`Login approval: ${orphans.length} waiting account(s) added to Login requests.`);
+  } catch (e) { db.exec('ROLLBACK'); throw e; }
   return db;
 }

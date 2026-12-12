@@ -93,6 +93,9 @@ export function mountGoogle(app, d) {
       return back(res, '/#/settings?google=linked');
     }
     if (owner) {
+      // Login approval: a declined account cannot sign in; a pending one gets the "waiting" screen.
+      const acct = one('SELECT * FROM users WHERE id = ?', owner.id);
+      if (!d.canEnter(acct) && acct.approval !== 'pending') return back(res, '/?gerror=declined');
       startSession(req, res, owner.id);
       return back(res, '/#/notes');
     }
@@ -139,8 +142,7 @@ export function mountGoogle(app, d) {
     setups.delete(x.t);
     res.clearCookie('nn_gsetup', { path: '/' });
     startSession(req, res, Number(info.lastInsertRowid));
-    d.onJoin?.(one('SELECT * FROM users WHERE id = ?', info.lastInsertRowid));
-    res.json({ user: meShape(one('SELECT * FROM users WHERE id = ?', info.lastInsertRowid)) });
+    res.json(d.afterNewAccount(Number(info.lastInsertRowid), isFirst, 'google'));
   });
 
   app.post('/api/auth/google/cancel', (req, res) => {

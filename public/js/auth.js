@@ -9,6 +9,7 @@ const G_ERRORS = {
   failed: 'Google could not confirm the sign-in. Please try again.',
   off: 'Google sign-in is not set up on this site yet.',
   login: 'Please log in first.',
+  declined: 'Your login request was declined by the owner.',
 };
 let gOptions = null;
 const googleOn = async () => {
@@ -36,9 +37,10 @@ export function renderAuth(root, onDone) {
   root.append(el);
   const body = $('.auth-body', el);
 
-  const finish = (user, code) => {
-    if (!code) { onDone(user); return; }
-    showRecovery(code, () => onDone(user));
+  // user is null while the account waits for the owner's approval (approval then says so).
+  const finish = (user, code, approval) => {
+    if (!code) { onDone(user, approval); return; }
+    showRecovery(code, () => onDone(user, approval));
   };
 
   function welcome() {
@@ -111,7 +113,7 @@ export function renderAuth(root, onDone) {
       btn.disabled = true;
       try {
         const r = await api('/api/auth/signup', { method: 'POST', body: { username: f.username.value.trim(), displayName: f.displayName.value.trim(), password: f.password.value } });
-        finish(r.user, r.recoveryCode);
+        finish(r.user, r.recoveryCode, r.approval);
       } catch (err) { errToast(err); btn.disabled = false; }
     };
     await roll();
@@ -139,7 +141,7 @@ export function renderAuth(root, onDone) {
       btn.disabled = true;
       try {
         const r = await api('/api/auth/login', { method: 'POST', body: { username: f.username.value.trim(), password: f.password.value } });
-        finish(r.user);
+        finish(r.user, null, r.approval);
       } catch (err) { errToast(err); btn.disabled = false; }
     };
     f.username.focus();
@@ -163,7 +165,7 @@ export function renderAuth(root, onDone) {
       try {
         const r = await api('/api/auth/recover', { method: 'POST', body: { username: f.username.value.trim(), code: f.code.value, newPassword: f.password.value } });
         toast('Password changed. Your old recovery code no longer works.');
-        finish(r.user, r.recoveryCode);
+        finish(r.user, r.recoveryCode, r.approval);
       } catch (err) { errToast(err); }
     };
   }
@@ -226,7 +228,7 @@ export function renderAuth(root, onDone) {
       btn.disabled = true;
       try {
         const r = await api('/api/auth/google/complete', { method: 'POST', body: { username: f.username.value.trim(), displayName: f.displayName.value.trim() } });
-        finish(r.user);
+        finish(r.user, null, r.approval);
       } catch (err) { errToast(err); btn.disabled = false; }
     };
     roll();

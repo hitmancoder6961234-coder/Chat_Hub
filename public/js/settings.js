@@ -21,6 +21,9 @@ export function renderSettings(el) {
       <button class="btn ghost sm" data-a="profile">${icon('edit', 16)} Edit</button>
     </section>
 
+    ${me.groupRole === 'owner' ? `<section class="card set-group lr-group"><h4>Login requests</h4>
+      <a class="set-row" href="#/requests">${icon('shield')}<span>Login requests <small>Accept, reject or mute new accounts. Pending · Accepted · Rejected · Muted · History.</small></span><em class="lr-badge" ${state.ping?.loginRequests ? '' : 'hidden'}>${state.ping?.loginRequests || ''}</em></a>
+    </section>` : ''}
     <section class="card set-group"><h4>Account</h4>
       <button class="set-row" data-a="profile">${icon('user')}<span>Name, username & bio</span><em>@${esc(me.username)}</em></button>
       <button class="set-row" data-a="identity">${icon('dice')}<span>Generate a new random identity</span><em>tech handle</em></button>
@@ -76,7 +79,7 @@ export function renderSettings(el) {
       <button class="set-row demo-row" data-a="demo" hidden>${icon('trash')}<span>Remove example content <small>Deletes the demo members and every example blog, note, news post and group message.</small></span><em class="demo-n"></em></button>` : ''}
       ${me.notesAdmin ? `<button class="set-row" data-a="authorities">${icon('notes')}<span>Notes authorities <small>Who may manage subjects and academic materials.</small></span><em>owner/admin</em></button>
       <button class="set-row" data-a="drive-health">${icon('data')}<span>Google Drive health & security log</span><em>owner/admin</em></button>` : ''}
-      <div class="set-row static">${icon('notes')}<span>Chat-Dock 1.8 <small>Your role: ${me.groupRole === 'owner' ? '👑 Owner (full control)' : me.role === 'admin' ? 'Admin' : me.role === 'editor' ? 'News editor' : 'Member'}</small></span></div>
+      <div class="set-row static">${icon('notes')}<span>Chat-Dock 1.9 <small>Your role: ${me.groupRole === 'owner' ? '👑 Owner (full control)' : me.role === 'admin' ? 'Admin' : me.role === 'editor' ? 'News editor' : 'Member'}</small></span></div>
     </section>
 
     <button class="btn danger block logout" data-a="logout">${icon('logout', 18)} Log out</button>
