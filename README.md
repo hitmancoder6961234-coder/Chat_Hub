@@ -26,6 +26,8 @@ A website and installable app for a college crew to share **notes, blogs and cam
 - **Pop-up:** when the owner opens the app and requests are waiting (not muted), it says "You have new login requests." with the number and a button to open them.
 - **Checked on the server:** a waiting or rejected account gets nothing from any page, file, chat, upload or Drive link. Typing a URL directly doesn't help.
 - **Nobody is locked out by the update:** every account that already exists is approved automatically. The owner never needs approval.
+- **Old usernames are retired:** after a rename nobody else can take the old name, and old @mentions lead to the same person.
+- **Owner fixed in the server settings (optional, recommended):** `CHATDOCK_OWNER` names the only account that can ever be owner, so nobody can take ownership from the website. The password goes in only as a one-way token made on your own PC (`node scripts/owner-password-hash.mjs`). See DEPLOY.md, section 4A.
 
 ### New in 1.8
 

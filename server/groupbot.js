@@ -79,6 +79,7 @@ export function mountGroupBot(app, d) {
   }
   // The owner is the site's first admin, unless someone already holds the role.
   function ensureOwner() {
+    if (d.ownerPinned) return; // the owner is fixed in the server settings (server/owner.js)
     if (one("SELECT 1 FROM users WHERE group_role = 'owner'")) return;
     const first = one("SELECT id FROM users WHERE role = 'admin' AND bot = 0 ORDER BY id LIMIT 1");
     if (first) run("UPDATE users SET group_role = 'owner' WHERE id = ?", first.id);

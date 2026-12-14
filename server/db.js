@@ -276,6 +276,13 @@ export function openDb(dataDir) {
       db.exec('COMMIT');
     } catch (e) { db.exec('ROLLBACK'); throw e; }
   }
+  // Old usernames: after a rename the old name is retired, so nobody else can take it (old @mentions and links
+  // keep leading to the same person instead of to an impostor).
+  db.exec(`CREATE TABLE IF NOT EXISTS retired_usernames (
+    name        TEXT PRIMARY KEY COLLATE NOCASE,
+    user_id     INTEGER,
+    retired_at  INTEGER NOT NULL
+  )`);
   // Accounts created while an older version without approval ran (for example after a rollback to 1.8) get the
   // column default 'pending' but no request, so the owner could not see them. Give each one a waiting request and
   // a "requested" history line. Only waiting accounts without any request are touched, so this is safe on every

@@ -14,6 +14,7 @@ import { mountGroupBot } from './groupbot.js';
 import { mountDrive, DriveError } from './drive.js';
 import { mountNotes, SECTIONS, ACATS } from './notes.js';
 import { mountApproval } from './approval.js';
+import { ownerConfig, makeOwnerPin } from './owner.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(__dirname, '..');
@@ -388,11 +389,22 @@ function deleteMessage(m) {
   run('DELETE FROM chat_pins WHERE message_id = ?', m.id);
   run('INSERT OR REPLACE INTO deleted_messages (message_id, chat_key, deleted_at) VALUES (?,?,?)', m.id, m.chat_key, now());
 }
-const gb = mountGroupBot(app, { db, one, all, run, now, fail, requireUser, hashPassword, deleteMessage });
+// Optional owner pinned in the server settings (CHATDOCK_OWNER). A bad setting stops the server with a clear error.
+const pin = makeOwnerPin(ownerConfig(usernameProblem), { one, run, now });
+const gb = mountGroupBot(app, { db, one, all, run, now, fail, requireUser, hashPassword, deleteMessage, ownerPinned: pin.pinned });
 // Security events (never tokens or secrets).
 const secLog = (userId, event, detail = '') => run('INSERT INTO security_log (at, user_id, event, detail) VALUES (?,?,?,?)', now(), userId, event, String(detail).slice(0, 300));
 // Login approval (owner accepts / rejects / mutes new accounts). onApproved = the group welcome, sent only then.
 const ap = mountApproval(app, { one, all, run, now, fail, limit, requireUser, onApproved: (u) => gb.onJoin(u) });
+{ const msg = pin.apply(); if (msg) console.log(msg); }
+// The very first account becomes admin and skips approval, unless the owner is pinned in the server settings.
+const firstAccountRule = () => !pin.pinned && !one("SELECT 1 FROM users WHERE role = 'admin' LIMIT 1");
+// A username is reserved if it is the pinned owner's name or someone's old (retired) name. selfId may reuse its own.
+const reservedName = (name, selfId = null) => {
+  if (pin.isPinnedName(name)) return !(selfId && pin.isPinnedName(one('SELECT username FROM users WHERE id = ?', selfId)?.username));
+  const r = one('SELECT user_id FROM retired_usernames WHERE name = ?', String(name || '').replace(/^@/, ''));
+  return !!r && r.user_id !== selfId;
+};
 // Finishes a new account: approved at once if it is the very first one, otherwise it waits for the owner.
 function afterNewAccount(id, isFirst, source) {
   gb.ensureOwner();
@@ -436,6 +448,7 @@ app.get('/api/names/check', (req, res) => {
   const u = String(req.query.u || '');
   const problem = usernameProblem(u);
   if (problem) return res.json({ ok: false, reason: problem });
+  if (reservedName(u, req.user?.id ?? null)) return res.json({ ok: false, reason: 'That username is reserved.' });
   const taken = one('SELECT id FROM users WHERE username = ?', u);
   if (taken && taken.id !== req.user?.id) return res.json({ ok: false, reason: 'Already taken.' });
   res.json({ ok: true });
@@ -450,7 +463,8 @@ app.post('/api/auth/signup', (req, res) => {
   const name = str(displayName, 40, { required: true, name: 'Display name' });
   if (one('SELECT 1 FROM users WHERE username = ?', username)) fail(409, 'That username was just taken. Pick another one.');
   // The first real account becomes admin (demo accounts are never admins).
-  const isFirst = !one("SELECT 1 FROM users WHERE role = 'admin' LIMIT 1");
+  if (reservedName(username)) fail(409, 'That username is reserved.');
+  const isFirst = firstAccountRule();
   const code = newRecoveryCode();
   const info = run(
     `INSERT INTO users (username, display_name, avatar_seed, pass_hash, recovery_hash, role, created_at, last_seen)
@@ -512,9 +526,14 @@ app.patch('/api/me', requireUser, (req, res) => {
   if (b.username !== undefined && b.username !== u.username) {
     const problem = usernameProblem(b.username);
     if (problem) fail(400, problem);
+    if (pin.isPinnedName(u.username) && !pin.isPinnedName(b.username)) fail(400, "The owner's username is fixed in the server settings.");
+    if (reservedName(b.username, u.id)) fail(409, 'That username is reserved.');
     const taken = one('SELECT id FROM users WHERE username = ?', b.username);
     if (taken && taken.id !== u.id) fail(409, 'That username is already taken.');
     run('UPDATE users SET username = ? WHERE id = ?', b.username, u.id);
+    // Retire the old name for this person; taking one's own old name back frees it again.
+    run('INSERT OR REPLACE INTO retired_usernames (name, user_id, retired_at) VALUES (?,?,?)', u.username, u.id, now());
+    run('DELETE FROM retired_usernames WHERE name = ? AND user_id = ?', b.username, u.id);
   }
   if (b.displayName !== undefined) run('UPDATE users SET display_name = ? WHERE id = ?', str(b.displayName, 40, { required: true, name: 'Display name' }), u.id);
   if (b.bio !== undefined) run('UPDATE users SET bio = ? WHERE id = ?', str(b.bio, 140, { name: 'Bio' }), u.id);
@@ -553,6 +572,8 @@ mountGoogle(app, {
   secureCookie: (req) => COOKIE_SECURE || req.secure,
   afterNewAccount,
   canEnter: (u) => ap.canEnter(u),
+  firstAccountRule,
+  isPinnedName: (u) => reservedName(u),
 });
 
 app.post('/api/me/password', requireUser, (req, res) => {
@@ -614,7 +635,9 @@ app.get('/api/users', requireUser, (req, res) => {
   res.json({ users: rows.map((u) => publicUser(u, req.user)) });
 });
 app.get('/api/users/:username', requireUser, (req, res) => {
-  const u = one('SELECT * FROM users WHERE username = ?', req.params.username);
+  let u = one('SELECT * FROM users WHERE username = ?', req.params.username);
+  // An old (retired) name leads to the same person, so old @mentions and links keep working.
+  if (!u) { const r = one('SELECT user_id FROM retired_usernames WHERE name = ?', req.params.username); if (r) u = one('SELECT * FROM users WHERE id = ?', r.user_id); }
   if (!u || (u.approval !== 'approved' && req.user.role !== 'admin' && !ap.isOwner(req.user))) fail(404, 'User not found.');
   const counts = one(`SELECT SUM(kind='blog') AS blogs, SUM(kind='note' AND (section != 'personal' OR user_id = ?)) AS notes, SUM(kind='news') AS news FROM posts WHERE user_id = ?`, req.user.id, u.id);
   res.json({ user: { ...publicUser(u, req.user), acceptsDm: u.dm_privacy === 'everyone' || u.id === req.user.id }, counts });
@@ -626,6 +649,7 @@ app.patch('/api/admin/users/:id', requireUser, requireAdmin, (req, res) => {
   const role = req.body?.role;
   if (!['admin', 'editor', 'member'].includes(role)) fail(400, 'Bad role.');
   const id = Number(req.params.id);
+  if (pin.pinned && role !== 'admin' && one("SELECT 1 FROM users WHERE id = ? AND group_role = 'owner'", id)) fail(403, "The owner's role can't be changed.");
   if (id === req.user.id && role !== 'admin' && one(`SELECT COUNT(*) AS n FROM users WHERE role = 'admin'`).n < 2) {
     fail(400, 'You are the only admin. Make someone else admin first.');
   }
