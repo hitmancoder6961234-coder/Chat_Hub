@@ -72,13 +72,14 @@ export function mountGroupBot(app, d) {
     if (b) return b;
     const name = one("SELECT 1 FROM users WHERE username = 'NexusBot'") ? `NexusBot_${Date.now() % 10000}` : 'NexusBot';
     const junk = `${Math.random()}${now()}`;
-    run(`INSERT INTO users (username, display_name, bio, avatar_seed, pass_hash, recovery_hash, role, dm_privacy, show_seen, created_at, last_seen, bot, has_password)
-         VALUES (?, 'Nexus Bot', 'Group assistant. Admins: type /help in the group.', 'nexusbot', ?, ?, 'member', 'nobody', 0, ?, ?, 1, 0)`,
+    run(`INSERT INTO users (username, display_name, bio, avatar_seed, pass_hash, recovery_hash, role, dm_privacy, show_seen, created_at, last_seen, bot, has_password, approval)
+         VALUES (?, 'Nexus Bot', 'Group assistant. Admins: type /help in the group.', 'nexusbot', ?, ?, 'member', 'nobody', 0, ?, ?, 1, 0, 'approved')`,
     name, hashPassword(junk), hashPassword(junk), now(), now());
     return one('SELECT * FROM users WHERE bot = 1 LIMIT 1');
   }
   // The owner is the site's first admin, unless someone already holds the role.
   function ensureOwner() {
+    if (d.ownerPinned) return; // the owner is fixed in the server settings (server/owner.js)
     if (one("SELECT 1 FROM users WHERE group_role = 'owner'")) return;
     const first = one("SELECT id FROM users WHERE role = 'admin' AND bot = 0 ORDER BY id LIMIT 1");
     if (first) run("UPDATE users SET group_role = 'owner' WHERE id = ?", first.id);
@@ -237,7 +238,7 @@ export function mountGroupBot(app, d) {
       }
       case 'stats': {
         const day = now() - 86400_000; const week = now() - 7 * 86400_000;
-        const members = one('SELECT COUNT(*) AS n FROM users WHERE bot = 0').n;
+        const members = one("SELECT COUNT(*) AS n FROM users WHERE bot = 0 AND approval = 'approved'").n;
         const today = one("SELECT COUNT(*) AS n FROM messages WHERE chat_key = 'group' AND visible_to IS NULL AND created_at > ?", day).n;
         const wk = one("SELECT COUNT(*) AS n FROM messages WHERE chat_key = 'group' AND visible_to IS NULL AND created_at > ?", week).n;
         const active = one("SELECT COUNT(DISTINCT user_id) AS n FROM messages WHERE chat_key = 'group' AND visible_to IS NULL AND created_at > ?", week).n;
@@ -407,8 +408,8 @@ export function mountGroupBot(app, d) {
       }
       case 'members': {
         const n = Math.min(30, Math.max(1, Number(words[0]) || 10));
-        const total = one('SELECT COUNT(*) AS n FROM users WHERE bot = 0').n;
-        const rows = all('SELECT * FROM users WHERE bot = 0 ORDER BY created_at DESC LIMIT ?', n);
+        const total = one("SELECT COUNT(*) AS n FROM users WHERE bot = 0 AND approval = 'approved'").n;
+        const rows = all("SELECT * FROM users WHERE bot = 0 AND approval = 'approved' ORDER BY created_at DESC LIMIT ?", n);
         priv(`👥 **${total} members** · newest ${rows.length}:\n${rows.map((u) => `- ${tag(u)} · ${groupRole(u)} · joined ${new Date(u.created_at).toLocaleDateString('en-GB', { dateStyle: 'medium' })}`).join('\n')}`);
         break;
       }

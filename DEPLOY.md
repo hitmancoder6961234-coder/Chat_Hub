@@ -267,7 +267,32 @@ Then run `docker compose up -d chat-hub`. The first upload asks for permission i
 3. In Settings → Members & roles, make your news posters *News editor*.
 4. Share the link. On phones, use **Install app** (Android: Chrome menu → Install app; iPhone: Safari → Share → Add to Home Screen).
 
-## 5. Backups (do this!)
+## 4A. Fix the owner in the server settings (recommended)
+
+Without this, the first account ever created becomes the owner. Pinning the owner in the server settings means nobody can get ownership from the website, not even on an empty database.
+
+1. **Make a password token on your own PC** (only needed if the owner account doesn't exist yet). In PowerShell, in the Chat-Dock folder, run `node scripts/owner-password-hash.mjs`. Type the password twice; nothing shows while you type. It prints a token: a one-way scrypt hash, which can check the password but never reveal it.
+2. **Add the settings on the server only**, never in Git or a chat. In `~/chat-hub/docker-compose.yml`, under `environment:`:
+   ```yaml
+   CHATDOCK_OWNER: YourOwnerName                # the owner's username: letters, numbers and _
+   CHATDOCK_OWNER_PASSWORD_HASH: "<token>"     # optional: only used to create the account if it doesn't exist
+   # or, to keep your CURRENT owner account and password under the new name (one time, then ignored):
+   # CHATDOCK_OWNER_RENAME_FROM: Darkness
+   ```
+   With `CHATDOCK_OWNER_RENAME_FROM`, the current owner account is renamed: the same account, password, posts and chats. The old name is retired, so nobody can take it, and old `@mentions` lead to the new name. It refuses to run if that account isn't the current owner.
+3. **Restart:** `docker compose up -d`. The log shows `Owner pinned: @<name>`.
+
+**What it does:**
+- On every start, that account becomes owner and site admin, and anyone else who was owner becomes a group admin.
+- Nobody can sign up with, or rename to, the owner's name, in any upper or lower case.
+- The first sign-up no longer becomes admin; it waits for approval like everyone else.
+- The owner can't change their username, and no admin can change the owner's role.
+
+**Good to know:**
+- If the account already exists, its password stays the same; the token is only used to create the account. After the account exists you can delete the token line.
+- To change the owner's password later, use Settings → Change password.
+- If a setting is wrong (an invalid name, a broken token, or a token without a name), the server refuses to start and says why in `docker compose logs`.
+
 
 Everything on the server (database and server-stored files) is in one folder. Notes saved in members' Google Drives are not in it, but they stay safe in those Drives. Also keep a copy of `TOKEN_ENC_KEY` with your backups:
 
@@ -278,6 +303,19 @@ Everything on the server (database and server-stored files) is in one folder. No
 - **systemd:** `tar czf ~/nn-backup-$(date +%F).tgz -C ~/notenexus-data .`
 
 To make it automatic, add the line to `crontab -e`, for example daily at 3 am: `0 3 * * * <command>`.
+
+## 5A. Warning: rolling back from 1.9 to 1.8 (login approval)
+
+From 1.9, the owner must accept each new account (Settings → Login requests). Version 1.8 does not know about approval and does not check it.
+
+**Risk:** if you roll back to a 1.8 image but keep the current data, every account that is **waiting** or **rejected** can log in and see everything a member sees. Waiting accounts may already be logged in, and their sessions work again at once. Rejected accounts can log in with their password. Anyone who signs up while 1.8 is running is let in at once.
+
+**Precautions:**
+
+1. Take a backup right before upgrading to 1.9 (see 5). Fix problems forward when you can, instead of rolling back.
+2. Before rolling back with current data, open Settings → Login requests and check the **Pending**, **Muted** and **Rejected** tabs. If any account there must not get in, don't roll back with this data.
+3. If you must roll back and keep them out, restore the backup taken before the 1.9 upgrade together with the 1.8 image. Everything written after that backup is lost.
+4. When you return to 1.9, accounts created while 1.8 was running are treated as waiting and cannot enter, even if they are already logged in. On start, 1.9 adds them to Login requests → Pending, so the owner can accept or reject them there. Accounts that were rejected or still waiting before the rollback keep their old status. Anything they saw or posted while 1.8 was running stays.
 
 ## 6. Good to know
 

@@ -93,6 +93,9 @@ export function mountGoogle(app, d) {
       return back(res, '/#/settings?google=linked');
     }
     if (owner) {
+      // Login approval: a declined account cannot sign in; a pending one gets the "waiting" screen.
+      const acct = one('SELECT * FROM users WHERE id = ?', owner.id);
+      if (!d.canEnter(acct) && acct.approval !== 'pending') return back(res, '/?gerror=declined');
       startSession(req, res, owner.id);
       return back(res, '/#/notes');
     }
@@ -126,10 +129,11 @@ export function mountGoogle(app, d) {
     const { username, displayName } = req.body || {};
     const problem = usernameProblem(username);
     if (problem) fail(400, problem);
+    if (d.isPinnedName?.(username)) fail(409, 'That username is reserved.');
     const name = str(displayName, 40, { required: true, name: 'Display name' });
     if (one('SELECT 1 FROM users WHERE username = ?', username)) fail(409, 'That username is taken. Pick another one.');
     if (one('SELECT 1 FROM users WHERE google_sub = ?', x.s.sub)) fail(409, 'This Google account already has an account here. Log in with Google.');
-    const isFirst = !one("SELECT 1 FROM users WHERE role = 'admin' LIMIT 1");
+    const isFirst = d.firstAccountRule ? d.firstAccountRule() : !one("SELECT 1 FROM users WHERE role = 'admin' LIMIT 1");
     const unusable = b64url(crypto.randomBytes(32)); // no password yet: one can be set later in Settings
     const info = run(
       `INSERT INTO users (username, display_name, avatar_seed, pass_hash, recovery_hash, role, created_at, last_seen, google_sub, has_password)
@@ -139,8 +143,7 @@ export function mountGoogle(app, d) {
     setups.delete(x.t);
     res.clearCookie('nn_gsetup', { path: '/' });
     startSession(req, res, Number(info.lastInsertRowid));
-    d.onJoin?.(one('SELECT * FROM users WHERE id = ?', info.lastInsertRowid));
-    res.json({ user: meShape(one('SELECT * FROM users WHERE id = ?', info.lastInsertRowid)) });
+    res.json(d.afterNewAccount(Number(info.lastInsertRowid), isFirst, 'google'));
   });
 
   app.post('/api/auth/google/cancel', (req, res) => {

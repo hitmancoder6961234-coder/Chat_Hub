@@ -209,8 +209,8 @@ export function seedDemo(db, { hashPassword, uploadDir, enabled = true }) {
       const existing = db.prepare('SELECT id FROM users WHERE username = ?').get(u.username);
       if (existing) { uid[i + 1] = existing.id; return; }
       const info = run(
-        `INSERT INTO users (username, display_name, bio, avatar_seed, pass_hash, recovery_hash, role, created_at, last_seen)
-         VALUES (?,?,?,?,?,?,?,?,?)`,
+        `INSERT INTO users (username, display_name, bio, avatar_seed, pass_hash, recovery_hash, role, created_at, last_seen, approval)
+         VALUES (?,?,?,?,?,?,?,?,?,'approved')`,
         u.username, u.name, u.bio, crypto.randomBytes(6).toString('hex'), hashPassword(rand()),
         crypto.createHash('sha256').update(rand()).digest('hex'), u.role || 'member', now - 4 * D, now - (i + 1) * H);
       uid[i + 1] = Number(info.lastInsertRowid);
