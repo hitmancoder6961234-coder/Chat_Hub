@@ -59,14 +59,21 @@ function shell() {
       <a class="side-me" href="#/settings"><span class="side-av">${avatar(me, 38)}</span><span><b class="me-name">${esc(me.displayName)}</b><small class="me-user">@${esc(me.username)}</small></span></a>
     </aside>
     <header class="topbar glass">
-      <a class="tb-brand" href="#/notes" aria-label="Chat-Dock home"><span class="logo"></span><h1 class="tb-title">Notes</h1></a>
-      <div class="tb-actions">
-        <button class="icon-btn tb-install" hidden title="Install app">${icon('install')}</button>
-        <span class="hud tb-hud tech-only"><i class="hud-dot"></i><span class="hud-txt"></span></span>
-        <button class="icon-btn wp-open" aria-label="Wallpaper for this section" title="Wallpaper">${icon('wallpaper')}</button>
-        <button class="icon-btn pal-open" aria-label="Commands">${icon('command')}</button>
-        <a class="icon-btn" href="#/search" aria-label="Search">${icon('search')}</a>
-        <a class="tb-me" href="#/settings" aria-label="Settings"><span class="side-av">${avatar(me, 34)}</span></a>
+      <div class="tb-row tb-row1">
+        <a class="tb-brand" href="#/notes" aria-label="Chat-Dock home"><span class="logo"></span><span class="tb-app">Chat-<b>Dock</b></span></a>
+        <div class="tb-end">
+          <span class="hud tb-hud tech-only"><i class="hud-dot"></i><span class="hud-txt"></span></span>
+          <a class="tb-me" href="#/settings" aria-label="Settings"><span class="side-av">${avatar(me, 34)}</span></a>
+        </div>
+      </div>
+      <div class="tb-row tb-row2">
+        <h1 class="tb-title">Notes</h1>
+        <div class="tb-actions">
+          <button class="icon-btn tb-install" hidden title="Install app">${icon('install')}</button>
+          <button class="icon-btn wp-open" aria-label="Wallpaper for this section" title="Wallpaper">${icon('wallpaper')}</button>
+          <button class="icon-btn pal-open" aria-label="Commands" title="Commands">${icon('command')}</button>
+          <button class="icon-btn tb-search" aria-label="Search" title="Search" aria-pressed="false">${icon('search')}</button>
+        </div>
       </div>
     </header>
     <main id="view"></main>
@@ -80,6 +87,21 @@ function shell() {
     $('.tb-install').hidden = !can;
   };
   $$('.pal-open').forEach((b) => { b.onclick = () => openPalette(); });
+  // Search button: on pages with their own search box (Notes, News, Blogs) it opens / closes that box;
+  // everywhere else it goes to the full search page.
+  $('.tb-search').onclick = () => {
+    const f = $('#view .filters');
+    const box = f && $('.search-inline', f);
+    const btn = $('.tb-search');
+    if (!box) { location.hash = '#/search'; return; }
+    const open = !f.classList.contains('search-open');
+    f.classList.toggle('search-open', open);
+    btn.classList.toggle('on', open);
+    btn.setAttribute('aria-pressed', String(open));
+    const input = $('input', box);
+    if (open) { input.focus(); return; }
+    if (input.value) { input.value = ''; input.dispatchEvent(new Event('input')); } // closing clears the search
+  };
   $$('.wp-open').forEach((b) => { b.onclick = () => openWallpaperPicker(getSection()); });
   $('.install-card').onclick = installApp;
   $('.tb-install').onclick = installApp;
@@ -147,6 +169,8 @@ function route() {
       location.hash = '#/notes'; return;
   }
   document.title = `${title} · Chat-Dock`;
+  const sBtn = $('.tb-search');
+  if (sBtn) { sBtn.classList.remove('on'); sBtn.setAttribute('aria-pressed', 'false'); }
   const tbTitle = $('.tb-title');
   if (tbTitle) tbTitle.textContent = title === 'Chat-Dock' ? 'Chat-Dock' : title;
   $$('[data-nav]').forEach((a) => a.classList.toggle('on', a.dataset.nav === nav));
@@ -245,7 +269,7 @@ function notify(p) {
     toast('🔒 You have a new secret chat invite — open Private to accept');
     if (prefs().sound) blip();
     if (document.hidden && prefs().notify && 'Notification' in window && Notification.permission === 'granted') {
-      new Notification('Secret chat invite', { body: 'Someone wants to start an end-to-end encrypted chat.', icon: '/icons/icon-192.png', tag: 'nn-secret' });
+      new Notification('Secret chat invite', { body: 'Someone wants to start an end-to-end encrypted chat.', icon: '/icons/cd-192.png', tag: 'nn-secret' });
     }
     if (currentKey.startsWith('private/')) window.dispatchEvent(new HashChangeEvent('hashchange'));
   }
@@ -258,7 +282,7 @@ function notify(p) {
   const inThatChat = (n.chat === 'group' && currentKey.startsWith('group/')) || (n.chat === 'dm' && currentKey.startsWith('private/dm-'));
   if (document.hidden) {
     if (prefs().notify && 'Notification' in window && Notification.permission === 'granted') {
-      const note = new Notification(n.chat === 'group' ? `${n.author} in The Lobby` : n.author, { body: n.body || '📎 Attachment', icon: '/icons/icon-192.png', tag: 'nn-msg' });
+      const note = new Notification(n.chat === 'group' ? `${n.author} in The Lobby` : n.author, { body: n.body || '📎 Attachment', icon: '/icons/cd-192.png', tag: 'nn-msg' });
       note.onclick = () => { window.focus(); location.hash = n.chat === 'group' ? '#/group' : '#/private'; };
     }
   } else if (!inThatChat) {

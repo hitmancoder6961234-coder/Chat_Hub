@@ -2,7 +2,7 @@
 // Each section can have its own wallpaper, adjusted separately for phone (portrait) and desktop (landscape).
 import { api, upload } from './api.js';
 import { prefs, savePrefs } from './store.js';
-import { $, $$, esc, html, icon, openModal, toast, errToast, fmtSize, debounce, confirmBox, local } from './ui.js';
+import { $, $$, esc, html, icon, openModal, toast, errToast, fmtSize, debounce, confirmBox, local, ask } from './ui.js';
 
 export const SECTIONS = [
   { key: 'notes', label: 'Notes Library' },
@@ -583,7 +583,7 @@ async function mineTab(pane, pick) {
         const t = html(`<div class="wp-tile"><img src="${esc(f.url)}" alt="" loading="lazy"><button class="icon-btn wp-del" title="Delete">${icon('trash', 16)}</button><span class="wp-res">${fmtSize(f.size)}</span></div>`);
         t.onclick = (e) => {
           if (e.target.closest('.wp-del')) {
-            confirmBox('Delete this uploaded wallpaper?', { danger: true, okText: 'Delete' }).then(async (ok) => {
+            ask('Delete this wallpaper?').then(async (ok) => {
               if (!ok) return;
               await api(`/api/me/wallpapers/${f.id}`, { method: 'DELETE' }).catch(errToast);
               refresh();

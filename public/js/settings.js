@@ -2,7 +2,7 @@
 import { api, upload } from './api.js';
 import { driveSettingsHTML, bindDriveSettings, manageAuthorities, showDriveHealth } from './drive.js';
 import { state, prefs, savePrefs, setMe } from './store.js';
-import { $, $$, esc, icon, avatar, roleBadge, toast, errToast, openModal, confirmBox, debounce, timeAgo, fmtSize, lastSeenText } from './ui.js';
+import { $, $$, esc, icon, avatar, roleBadge, toast, errToast, openModal, confirmBox, ask, debounce, timeAgo, fmtSize, lastSeenText } from './ui.js';
 import { SECTIONS, openWallpaperPicker, setThumb, autoOn } from './wallpaper.js';
 import { showRecovery } from './auth.js';
 
@@ -76,7 +76,7 @@ export function renderSettings(el) {
       <button class="set-row demo-row" data-a="demo" hidden>${icon('trash')}<span>Remove example content <small>Deletes the demo members and every example blog, note, news post and group message.</small></span><em class="demo-n"></em></button>` : ''}
       ${me.notesAdmin ? `<button class="set-row" data-a="authorities">${icon('notes')}<span>Notes authorities <small>Who may manage subjects and academic materials.</small></span><em>owner/admin</em></button>
       <button class="set-row" data-a="drive-health">${icon('data')}<span>Google Drive health & security log</span><em>owner/admin</em></button>` : ''}
-      <div class="set-row static">${icon('notes')}<span>Chat-Dock 1.7 <small>Your role: ${me.groupRole === 'owner' ? '👑 Owner (full control)' : me.role === 'admin' ? 'Admin' : me.role === 'editor' ? 'News editor' : 'Member'}</small></span></div>
+      <div class="set-row static">${icon('notes')}<span>Chat-Dock 1.8 <small>Your role: ${me.groupRole === 'owner' ? '👑 Owner (full control)' : me.role === 'admin' ? 'Admin' : me.role === 'editor' ? 'News editor' : 'Member'}</small></span></div>
     </section>
 
     <button class="btn danger block logout" data-a="logout">${icon('logout', 18)} Log out</button>
@@ -140,20 +140,21 @@ export function renderSettings(el) {
     const actions = {
       profile: () => editProfile(() => renderSettings(el)),
       identity: () => rollIdentity(() => renderSettings(el)),
-      'rm-photo': async () => { try { const r = await api('/api/me/avatar', { method: 'DELETE' }); setMe(r.user); renderSettings(el); } catch (err) { errToast(err); } },
+      'rm-photo': async () => { if (!(await ask('Remove your profile photo?'))) return; try { const r = await api('/api/me/avatar', { method: 'DELETE' }); setMe(r.user); renderSettings(el); } catch (err) { errToast(err); } },
       password: changePassword,
       'g-off': async () => {
         if (!state.me.hasPassword) { toast('Set a password first, otherwise you could not log in any more.', 'error'); return; }
-        if (!(await confirmBox('Disconnect your Google account? You will log in with your username and password.', { okText: 'Disconnect', danger: true }))) return;
+        if (!(await ask('Disconnect your Google account?', { note: 'You will log in with your username and password.' }))) return;
         try { const r = await api('/api/me/google', { method: 'DELETE' }); setMe(r.user); toast('Google disconnected'); renderSettings(el); } catch (err) { errToast(err); }
       },
       demo: async () => {
-        if (!(await confirmBox('Remove all example content? This deletes the demo members and everything they posted. Your own posts and messages stay.', { okText: 'Remove', danger: true }))) return;
+        if (!(await ask('Remove all example content?', { note: 'Your own posts and messages stay.' }))) return;
         try { const r = await api('/api/admin/demo', { method: 'DELETE' }); toast(`Removed ${r.removed} demo member${r.removed === 1 ? '' : 's'} and their content`); renderSettings(el); } catch (err) { errToast(err); }
       },
       recovery: newRecovery,
       sessions: showSessions,
       'clear-cache': async () => {
+        if (!(await ask('Clear saved wallpapers and cache?'))) return;
         if ('caches' in window) for (const k of await caches.keys()) if (k.includes('wallpapers')) await caches.delete(k);
         toast('Saved wallpapers cleared. They download again when needed.');
         navigator.storage?.estimate?.().then((x) => { $('.storage-used', el).textContent = fmtSize(x.usage || 0); });
@@ -165,7 +166,7 @@ export function renderSettings(el) {
       authorities: manageAuthorities,
       'drive-health': showDriveHealth,
       logout: async () => {
-        if (!(await confirmBox('Log out on this device? You will need your username and password to come back.', { okText: 'Log out', danger: true }))) return;
+        if (!(await ask('Log out on this device?'))) return;
         await api('/api/auth/logout', { method: 'POST' }).catch(() => {});
         location.hash = '';
         location.reload();
@@ -313,6 +314,7 @@ async function showSessions() {
   m.body.onclick = async (e) => {
     const b = e.target.closest('[data-end]');
     if (!b) return;
+    if (!(await ask('Log out that device?'))) return;
     try { await api(`/api/me/sessions/${b.dataset.end}`, { method: 'DELETE' }); toast('Logged out'); draw(); } catch (err) { errToast(err); }
   };
   draw();
