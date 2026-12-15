@@ -18,6 +18,13 @@ A website and installable app for a college crew to share **notes, blogs and cam
 | **Nexus Stats** | Community dashboard: members online, posts, activity over 14 days, storage by file type, top tags and contributors, plus live system diagnostics. |
 | **Settings** | Profile, username, theme, accent colour, text size, wallpapers per section, privacy, password, devices, notifications, install app, and member roles (admin). |
 
+### New in 1.9.1
+
+- **Telegram-style profile photo:** after choosing a photo you can drag it, zoom it (pinch, slider or mouse wheel) and rotate it inside a round frame, then save. Only the cropped 512 × 512 image is uploaded.
+- **Photos are always round:** a tall photo used to stretch into an oval.
+- **The owner's badge says OWNER**, not ADMIN, everywhere.
+- **Display names can be up to 64 characters**, counted as you see them, so fancy Unicode letters no longer use up the limit twice as fast. Initials for names without a photo also handle those letters.
+
 ### New in 1.9 (login approval)
 
 - **The owner approves new accounts.** Someone who signs up (with a username or with Google) sees "Waiting for approval" and can't open anything until the owner accepts them. After that they log in normally.

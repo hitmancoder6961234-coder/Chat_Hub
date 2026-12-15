@@ -130,7 +130,7 @@ export function mountGoogle(app, d) {
     const problem = usernameProblem(username);
     if (problem) fail(400, problem);
     if (d.isPinnedName?.(username)) fail(409, 'That username is reserved.');
-    const name = str(displayName, 40, { required: true, name: 'Display name' });
+    const name = str(displayName, d.nameMax || 40, { required: true, name: 'Display name' });
     if (one('SELECT 1 FROM users WHERE username = ?', username)) fail(409, 'That username is taken. Pick another one.');
     if (one('SELECT 1 FROM users WHERE google_sub = ?', x.s.sub)) fail(409, 'This Google account already has an account here. Log in with Google.');
     const isFirst = d.firstAccountRule ? d.firstAccountRule() : !one("SELECT 1 FROM users WHERE role = 'admin' LIMIT 1");

@@ -5,6 +5,7 @@ import { state, prefs, savePrefs, setMe } from './store.js';
 import { $, $$, esc, icon, avatar, roleBadge, toast, errToast, openModal, confirmBox, ask, debounce, timeAgo, fmtSize, lastSeenText } from './ui.js';
 import { SECTIONS, openWallpaperPicker, setThumb, autoOn } from './wallpaper.js';
 import { showRecovery } from './auth.js';
+import { cropImage } from './cropper.js';
 
 const G_LOGO = '<svg class="g-logo" viewBox="0 0 48 48" width="20" height="20" aria-hidden="true"><path fill="#FFC107" d="M43.6 20.5H42V20H24v8h11.3C33.7 32.7 29.2 36 24 36c-6.6 0-12-5.4-12-12s5.4-12 12-12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 12.9 4 4 12.9 4 24s8.9 20 20 20 20-8.9 20-20c0-1.3-.1-2.4-.4-3.5z"/><path fill="#FF3D00" d="M6.3 14.7l6.6 4.8C14.7 15.1 19 12 24 12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 16.3 4 9.7 8.3 6.3 14.7z"/><path fill="#4CAF50" d="M24 44c5.2 0 9.9-2 13.4-5.2l-6.2-5.2C29.2 35.1 26.7 36 24 36c-5.2 0-9.6-3.3-11.3-8l-6.5 5C9.5 39.6 16.2 44 24 44z"/><path fill="#1976D2" d="M43.6 20.5H42V20H24v8h11.3c-.8 2.2-2.2 4.2-4.1 5.6l6.2 5.2C37 39.2 44 34 44 24c0-1.3-.1-2.4-.4-3.5z"/></svg>';
 const ACCENTS = ['#8b5cf6', '#3b82f6', '#06b6d4', '#10b981', '#84cc16', '#f59e0b', '#f43f5e', '#ec4899'];
@@ -79,7 +80,7 @@ export function renderSettings(el) {
       <button class="set-row demo-row" data-a="demo" hidden>${icon('trash')}<span>Remove example content <small>Deletes the demo members and every example blog, note, news post and group message.</small></span><em class="demo-n"></em></button>` : ''}
       ${me.notesAdmin ? `<button class="set-row" data-a="authorities">${icon('notes')}<span>Notes authorities <small>Who may manage subjects and academic materials.</small></span><em>owner/admin</em></button>
       <button class="set-row" data-a="drive-health">${icon('data')}<span>Google Drive health & security log</span><em>owner/admin</em></button>` : ''}
-      <div class="set-row static">${icon('notes')}<span>Chat-Dock 1.9 <small>Your role: ${me.groupRole === 'owner' ? '👑 Owner (full control)' : me.role === 'admin' ? 'Admin' : me.role === 'editor' ? 'News editor' : 'Member'}</small></span></div>
+      <div class="set-row static">${icon('notes')}<span>Chat-Dock 1.9.1 <small>Your role: ${me.groupRole === 'owner' ? '👑 Owner (full control)' : me.role === 'admin' ? 'Admin' : me.role === 'editor' ? 'News editor' : 'Member'}</small></span></div>
     </section>
 
     <button class="btn danger block logout" data-a="logout">${icon('logout', 18)} Log out</button>
@@ -114,9 +115,14 @@ export function renderSettings(el) {
 
   $('.me-av input', el).onchange = async (e) => {
     const file = e.target.files[0];
+    e.target.value = ''; // choosing the same photo again opens the cropper again
     if (!file) return;
+    // Telegram-style: crop first (move, zoom, rotate), then upload only the cropped square.
+    let blob;
+    try { blob = await cropImage(file); } catch (err) { errToast(err); return; }
+    if (!blob) return;
     const fd = new FormData();
-    fd.append('file', file);
+    fd.append('file', blob, 'avatar.jpg');
     try { const r = await upload('/api/me/avatar', fd); setMe(r.user); toast('Photo updated'); renderSettings(el); } catch (err) { errToast(err); }
   };
 
@@ -205,7 +211,7 @@ function editProfile(done) {
   const me = state.me;
   const m = openModal({ title: 'Edit profile' });
   m.body.innerHTML = `<form class="form">
-    <label class="field"><span>Display name</span><input name="displayName" maxlength="40" required value="${esc(me.displayName)}"></label>
+    <label class="field"><span>Display name</span><input name="displayName" maxlength="128" required value="${esc(me.displayName)}"></label>
     <label class="field"><span>Username</span><div class="prefix-input"><i>@</i><input name="username" maxlength="32" required spellcheck="false" autocapitalize="off" value="${esc(me.username)}">
       <button type="button" class="icon-btn" data-roll title="Suggest">${icon('dice', 20)}</button></div>
       <small class="check">5–32 letters, numbers or _. People can find you by it. Use it to log in.</small></label>

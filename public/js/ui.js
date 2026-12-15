@@ -171,8 +171,10 @@ function hueOf(seed) {
   return h;
 }
 export function initials(name) {
-  const parts = String(name || '?').trim().split(/\s+/);
-  return ((parts[0]?.[0] || '?') + (parts[1]?.[0] || '')).toUpperCase();
+  // Whole characters (fancy Unicode letters are 2 code units) from the first two words that have a letter or digit.
+  const firstChar = (w) => Array.from(w).find((ch) => /[\p{L}\p{N}]/u.test(ch)) || '';
+  const parts = String(name || '').trim().split(/\s+/).map(firstChar).filter(Boolean);
+  return ((parts[0] || '?') + (parts[1] || '')).toUpperCase();
 }
 export function avatar(u, size = 40) {
   if (!u) return '';
@@ -180,7 +182,9 @@ export function avatar(u, size = 40) {
   const dot = u.online ? '<i class="av-online"></i>' : '';
   return `<span class="av" style="--s:${size}px;--h:${hueOf(u.seed)}">${inner}${dot}</span>`;
 }
-export const roleBadge = (u) => (u?.role === 'admin' ? '<span class="badge-role admin" title="Admin">ADMIN</span>'
+// The site owner shows OWNER (not ADMIN) everywhere.
+export const roleBadge = (u) => (u?.groupRole === 'owner' ? '<span class="badge-role owner" title="Owner">👑 OWNER</span>'
+  : u?.role === 'admin' ? '<span class="badge-role admin" title="Admin">ADMIN</span>'
   : u?.role === 'editor' ? '<span class="badge-role editor" title="News editor">EDITOR</span>' : '');
 
 // Group chat badge: 👑 owner, ⭐ admin, BOT.
@@ -218,6 +222,7 @@ const P = {
   wallpaper: '<rect x="3" y="3" width="18" height="18" rx="3"/><path d="M3 16l5-5 4 4 3-3 6 6"/><circle cx="16" cy="8" r="1.6"/>',
   dice: '<rect x="3" y="3" width="18" height="18" rx="4"/><circle cx="8" cy="8" r="1.3"/><circle cx="16" cy="16" r="1.3"/><circle cx="12" cy="12" r="1.3"/><circle cx="16" cy="8" r="1.3"/><circle cx="8" cy="16" r="1.3"/>',
   check: '<path d="M5 12l5 5 9-10"/>',
+  rotate: '<path d="M20 12a8 8 0 1 1-2.34-5.66"/><path d="M20 4v5h-5"/>',
   install: '<rect x="6" y="2" width="12" height="20" rx="2.5"/><path d="M12 7v7M9 11l3 3 3-3M10 18h4"/>',
   logout: '<path d="M15 4h4v16h-4M10 8l-4 4 4 4M6 12h10"/>',
   shield: '<path d="M12 3l8 3v6c0 4.5-3.4 8.3-8 9-4.6-.7-8-4.5-8-9V6z"/>',
