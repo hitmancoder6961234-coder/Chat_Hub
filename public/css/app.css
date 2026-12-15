@@ -467,7 +467,7 @@ body.in-chat .app { grid-template-rows: 1fr; }
 .menu-emojis button { width: 34px; height: 36px; font-size: 21px; border-radius: 9px; transition: transform .1s; }
 .menu-emojis button:hover { background: var(--hover); transform: scale(1.2); }
 
-.lightbox { position: fixed; inset: 0; z-index: 180; background: rgba(0, 0, 0, .92); display: grid; place-items: center; touch-action: pan-y pinch-zoom; }
+.lightbox { position: fixed; inset: 0; z-index: 180; background: rgba(0, 0, 0, .92); display: grid; place-items: center; touch-action: pan-y; }
 .lightbox img { max-width: 100vw; max-height: 100dvh; object-fit: contain; }
 .lb-bar { position: absolute; top: 0; left: 0; right: 0; display: flex; align-items: center; gap: 6px; padding: calc(8px + var(--safe-t)) 10px 8px 16px; background: linear-gradient(rgba(0, 0, 0, .7), transparent); color: #fff; }
 .lb-bar .icon-btn { color: #fff; }
