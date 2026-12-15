@@ -72,7 +72,7 @@ Open http://localhost:3000.
 |---|---|---|
 | F1 | As TestA: Settings → Disconnect Google Drive | Files stay in A's Drive. TestB opening a shared file gets "uploader's Google Drive is disconnected". |
 | F2 | Reconnect with **the same** Google account | Everything opens again. The folders are reused, not duplicated. |
-| F3 | At https://myaccount.google.com/permissions (account A), remove Chat-Dock's access, then open one of A's files in Chat-Dock | "…expired or was removed. Please reconnect Google Drive." Settings shows the problem. Reconnecting fixes it. |
+| F3 | At https://myaccount.google.com/permissions (account A), remove Chat-Dock's access, then open one of A's files in Chat-Dock: first as TestA (the owner), then as TestB (a file shared with B) | Every open, not only the first, shows the same wording. **TestA (owner):** "Chat-Dock's access to your Google Drive expired or was removed, so this file can't be opened. Reconnect Google Drive to restore access…" with a **Reconnect Google Drive** link. **TestB:** "The uploader's Google Drive access expired or was removed. They need to reconnect…", with no reconnect link. TestA's Settings shows "Access expired or was removed". Reconnecting with **the same** account fixes it, and the folders are reused. |
 | F4 | Delete one uploaded file directly in A's Google Drive (and empty the Trash), then open it in Chat-Dock | "This file is no longer in its owner's Google Drive". The note itself stays. |
 | F5 | Turn Wi-Fi off during an upload | A clear error. Publish again: one file in Drive, no duplicate. |
 | F7 | In A's Drive, delete the `Personal Notes` folder (and empty the Trash), then upload a private note | It works. One new `Personal Notes` folder is created. |
