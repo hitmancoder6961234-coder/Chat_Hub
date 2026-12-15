@@ -41,10 +41,12 @@ class HttpError extends Error {
 }
 const fail = (status, message) => { throw new HttpError(status, message); };
 
+const NAME_MAX = 64; // display names (was 40)
 function str(v, max, { required = false, name = 'Field' } = {}) {
   const s = typeof v === 'string' ? v.trim() : '';
   if (required && !s) fail(400, `${name} is required.`);
-  if (s.length > max) fail(400, `${name} is too long (max ${max} characters).`);
+  // Counted in characters as people see them, so fancy Unicode letters (2 code units each) are not penalised.
+  if ([...s].length > max) fail(400, `${name} is too long (max ${max} characters).`);
   return s;
 }
 const intOrNull = (v) => (v === undefined || v === null || v === '' ? null : Number.isInteger(Number(v)) ? Number(v) : null);
@@ -460,7 +462,7 @@ app.post('/api/auth/signup', (req, res) => {
   const problem = usernameProblem(username);
   if (problem) fail(400, problem);
   checkPassword(password);
-  const name = str(displayName, 40, { required: true, name: 'Display name' });
+  const name = str(displayName, NAME_MAX, { required: true, name: 'Display name' });
   if (one('SELECT 1 FROM users WHERE username = ?', username)) fail(409, 'That username was just taken. Pick another one.');
   // The first real account becomes admin (demo accounts are never admins).
   if (reservedName(username)) fail(409, 'That username is reserved.');
@@ -535,7 +537,7 @@ app.patch('/api/me', requireUser, (req, res) => {
     run('INSERT OR REPLACE INTO retired_usernames (name, user_id, retired_at) VALUES (?,?,?)', u.username, u.id, now());
     run('DELETE FROM retired_usernames WHERE name = ? AND user_id = ?', b.username, u.id);
   }
-  if (b.displayName !== undefined) run('UPDATE users SET display_name = ? WHERE id = ?', str(b.displayName, 40, { required: true, name: 'Display name' }), u.id);
+  if (b.displayName !== undefined) run('UPDATE users SET display_name = ? WHERE id = ?', str(b.displayName, NAME_MAX, { required: true, name: 'Display name' }), u.id);
   if (b.bio !== undefined) run('UPDATE users SET bio = ? WHERE id = ?', str(b.bio, 140, { name: 'Bio' }), u.id);
   if (b.dmPrivacy !== undefined) {
     if (!['everyone', 'nobody'].includes(b.dmPrivacy)) fail(400, 'Bad privacy value.');
@@ -571,6 +573,7 @@ mountGoogle(app, {
   one, run, fail, limit, requireUser, startSession, readCookie, randomName, usernameProblem, str, hashPassword, meShape,
   secureCookie: (req) => COOKIE_SECURE || req.secure,
   afterNewAccount,
+  nameMax: NAME_MAX,
   canEnter: (u) => ap.canEnter(u),
   firstAccountRule,
   isPinnedName: (u) => reservedName(u),

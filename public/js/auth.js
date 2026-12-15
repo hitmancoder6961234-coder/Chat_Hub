@@ -67,7 +67,7 @@ export function renderAuth(root, onDone) {
         <button class="icon-btn roll" title="Generate new handles">${icon('dice', 24)}</button></div>
       <div class="chips name-chips"></div>
       <form class="form" autocomplete="off">
-        <label class="field"><span>Display name</span><input name="displayName" maxlength="40" required></label>
+        <label class="field"><span>Display name</span><input name="displayName" maxlength="128" required></label>
         <label class="field"><span>Username</span><div class="prefix-input"><i>@</i><input name="username" maxlength="32" required spellcheck="false" autocapitalize="off"></div>
           <small class="check"></small></label>
         <label class="field"><span>Password</span><input name="password" type="password" minlength="6" required autocomplete="new-password"></label>
@@ -183,7 +183,7 @@ export function renderAuth(root, onDone) {
         <button class="icon-btn roll" type="button" title="Generate new handles">${icon('dice', 24)}</button></div>
       <div class="chips name-chips"></div>
       <form class="form" autocomplete="off">
-        <label class="field"><span>Display name</span><input name="displayName" maxlength="40" required></label>
+        <label class="field"><span>Display name</span><input name="displayName" maxlength="128" required></label>
         <label class="field"><span>Username</span><div class="prefix-input"><i>@</i><input name="username" maxlength="32" required spellcheck="false" autocapitalize="off"></div>
           <small class="check"></small></label>
         <button class="btn primary block" type="submit">Create account</button>
