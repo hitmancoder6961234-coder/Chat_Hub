@@ -589,6 +589,7 @@ function mountChat(host, chatId, { onBack, onActivity } = {}) {
   }, { passive: true });
   list.addEventListener('touchmove', (e) => {
     if (!sw) return;
+    if (e.touches.length !== 1) { sw.el.style.transform = ''; sw.el.classList.remove('swipe-ready'); sw = null; return; } // pinch-zoom: cancel the swipe
     const dx = e.touches[0].clientX - sw.x;
     const dy = e.touches[0].clientY - sw.y;
     if (sw.lock === null && (Math.abs(dx) > 8 || Math.abs(dy) > 8)) sw.lock = Math.abs(dx) > Math.abs(dy) ? 'x' : 'y';
