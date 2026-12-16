@@ -18,6 +18,10 @@ A website and installable app for a college crew to share **notes, blogs and cam
 | **Nexus Stats** | Community dashboard: members online, posts, activity over 14 days, storage by file type, top tags and contributors, plus live system diagnostics. |
 | **Settings** | Profile, username, theme, accent colour, text size, wallpapers per section, privacy, password, devices, notifications, install app, and member roles (admin). |
 
+### New in 1.9.2
+
+- **Pop-up forms scroll on every phone:** on phones whose browser doesn't know the newer screen-height unit (older iPhones and Android browsers), the "Upload notes" form (and other pop-ups) grew taller than the screen and could not be scrolled, so the files and the Publish button were out of reach. They now always fit the screen and scroll.
+
 ### New in 1.9.1
 
 - **Telegram-style profile photo:** after choosing a photo you can drag it, zoom it (pinch, slider or mouse wheel) and rotate it inside a round frame, then save. Only the cropped 512 × 512 image is uploaded.
